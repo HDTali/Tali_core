@@ -679,10 +679,12 @@ async function cleanupOldCharts() {
   lastCleanup = Date.now();
   try {
     // Anonymous charts nobody ordered a PDF for are kept 30 days only.
+    // Charts with a Tali session stay (the session points to them).
     const r = await pool.query(
       `DELETE FROM web_charts w
        WHERE w.created_at < now() - interval '30 days'
-         AND NOT EXISTS (SELECT 1 FROM reading_requests r WHERE r.web_chart_id = w.id)`
+         AND NOT EXISTS (SELECT 1 FROM reading_requests r WHERE r.web_chart_id = w.id)
+         AND NOT EXISTS (SELECT 1 FROM tali_sessions t WHERE t.web_chart_id = w.id)`
     );
     if (r.rowCount) console.log(`[web/cleanup] removed ${r.rowCount} old anonymous charts`);
   } catch (err) {
@@ -711,5 +713,6 @@ module.exports = {
   sendEmail,
   waitlistLetter,
   chartFacts,
+  composeReading,
   _test: { renderPdf, composeReading, readingLetter },
 };

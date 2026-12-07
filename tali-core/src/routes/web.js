@@ -754,5 +754,10 @@ ${totals ? `<div class="big"><div><b>${t.all_views}</b>построено все
   res.type('html').send(html);
 });
 
+// ===========================================================================
+// Website Tali (07.12.2026), see src/webTali.js. Same router, so same CORS rules.
+// ===========================================================================
+require('../webTali').register(router, { clientIp, overLimit, UUID_RE });
+
 module.exports = router;
 module.exports._test ={ cleanInput, typeKey, authorityKey, profileKey, publicChart, cleanEmail, cleanName };
