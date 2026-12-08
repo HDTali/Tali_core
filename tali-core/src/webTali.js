@@ -109,7 +109,7 @@ async function generateArchetype(sessionId) {
     let lastErr = null;
     for (let i = 0; i < 2 && !result; i++) {
       try {
-        const { text } = await claude.ask({ ...req, maxTokens: 3000, label: 'archetype' });
+        const { text } = await claude.ask({ ...req, maxTokens: 7000, label: 'archetype' });
         result = program.parseArchetype(text);
       } catch (err) {
         lastErr = err;
