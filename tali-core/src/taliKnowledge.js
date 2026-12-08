@@ -116,7 +116,22 @@ function pickForChart(thdData) {
     seen.add(k);
     out.push({ key: k, ...all[k] });
   }
+
+  // The bot library has 37 crosses; the site's cross texts (hd_terms, 117 crosses,
+  // written for the website reading) fill in the rest.
+  const ck = crossKey(c.incarnationCross);
+  if (ck && !all[ck]) {
+    const site = siteCross(ck.replace(/^cross_/, ''));
+    if (site) out.push({ key: ck, section: 'Крест', topic: site.name, content: site.text });
+  }
   return out;
+}
+
+let siteCrosses = null;
+function siteCross(id) {
+  if (!siteCrosses) siteCrosses = require('../content/hd_terms.ru.json').crosses || {};
+  const alias = { vessel_love: 'vessel_of_love' };
+  return siteCrosses[id] || siteCrosses[alias[id]] || null;
 }
 
 // Text for the <knowledge> block of the prompt.
