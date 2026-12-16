@@ -154,7 +154,8 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       if (!r.rows.length) return res.status(404).json({ error: 'chart_not_found' });
       // Optional first name from the chart form ("Анна, это твоё первое знакомство…"). Not stored.
       const name = String(req.query.name || '').replace(/[<>{}\r\n]/g, '').trim().slice(0, 40) || null;
-      const reading = webReading.composeReading(webReading.chartFacts(r.rows[0].thd_data), name, lang);
+      const gender = cleanGender(req.query.gender);
+      const reading = webReading.composeReading(webReading.chartFacts(r.rows[0].thd_data), name, lang, gender);
       res.set('Cache-Control', 'private, max-age=3600');
       return res.json({ reading });
     } catch (err) {

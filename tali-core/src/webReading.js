@@ -145,7 +145,37 @@ function channelAndCrossSections(facts, lang) {
 // Returns { opening, sections: [{ title, items: [text | { sub, text }] }], closing }.
 // Throws if the chart has a type/authority/profile the library doesn't know,
 // so a broken PDF is never sent (the order is marked failed and logged).
-function composeReading(facts, name, lang = 'en') {
+// RU/UA texts keep both forms in brackets: "устал(а)", "сильным(ой)", "тёплый(ая)".
+// With the reader's gender (chart form buttons, 16.12.2026) only the right form stays.
+function genderForm(base, suf, gender) {
+  if (gender !== 'female') return base;
+  if (suf === 'ла') return base.slice(0, /(ов|ёл|ел|ол)$/.test(base) ? -2 : -1) + 'ла';
+  if (suf === 'лась') return base.slice(0, -3) + 'лась';
+  if (suf === 'на' && base.endsWith('ен')) return base.slice(0, -2) + 'на';
+  if (/^(ой|ей|ою|ій)$/.test(suf) && /(ым|им|ому)$/.test(base)) return base.slice(0, base.endsWith('ому') ? -3 : -2) + suf;
+  if (/^(ая|а)$/.test(suf) && /(ый|ий)$/.test(base)) return base.slice(0, -2) + suf;
+  return base + suf;
+}
+function applyGender(text, gender) {
+  if (gender !== 'female' && gender !== 'male') return text;
+  return text.replace(/([\p{L}'’]+)\(([\p{L}]+)\)/gu, (_, base, suf) => genderForm(base, suf, gender));
+}
+function genderize(value, gender) {
+  if (typeof value === 'string') return applyGender(value, gender);
+  if (Array.isArray(value)) return value.map((v) => genderize(v, gender));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = genderize(v, gender);
+    return out;
+  }
+  return value;
+}
+
+function composeReading(facts, name, lang = 'en', gender = null) {
+  return genderize(composeReadingText(facts, name, lang), gender);
+}
+
+function composeReadingText(facts, name, lang = 'en') {
   const LIB = LIBS[cleanLang(lang)];
   const ui = uiFor(cleanLang(lang));
   const tk = typeKey(facts.type);
@@ -714,5 +744,5 @@ module.exports = {
   waitlistLetter,
   chartFacts,
   composeReading,
-  _test: { renderPdf, composeReading, readingLetter },
+  _test: { renderPdf, composeReading, readingLetter, applyGender },
 };
