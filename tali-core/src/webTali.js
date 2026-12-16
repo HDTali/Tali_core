@@ -3,9 +3,10 @@
 // Routes are added to the same /web router (same CORS rules) by register().
 //
 //   GET  /web/reading-text?chartId&lang   first reading as text, no AI, no email
-//   POST /web/tali/start   {chartId, lang} -> {token}
+//   POST /web/tali/start   {chartId, lang, topic?} -> {token}   topic: work | fire
 //   GET  /web/tali/state?t=token           everything the Tali page shows
 //   POST /web/tali/intake  {t, name, work_now, problem, goal} -> archetype is made in the background
+//                          fire: {t, name, gender, occupation, sphere} -> chapter 1 in the archetype field
 //
 // Paid part (save, checkout, sections, coach) comes in the next stages.
 
@@ -109,13 +110,16 @@ async function generateArchetype(sessionId) {
     const s = r.rows[0];
     if (!s || s.archetype) return;
 
-    const req = program.archetypeRequest({ topic: s.topic, lang: s.lang, name: s.name, thdData: s.thd_data, intake: s.intake });
+    const fire = s.topic === 'fire';
+    const req = fire
+      ? program.chapterRequest({ lang: s.lang, name: s.name, thdData: s.thd_data, intake: s.intake })
+      : program.archetypeRequest({ topic: s.topic, lang: s.lang, name: s.name, thdData: s.thd_data, intake: s.intake });
     let result = null;
     let lastErr = null;
     for (let i = 0; i < 2 && !result; i++) {
       try {
-        const { text } = await claude.ask({ ...req, maxTokens: 7000, label: 'archetype' });
-        result = program.parseArchetype(text);
+        const { text } = await claude.ask({ ...req, maxTokens: 7000, label: fire ? 'fire-ch1' : 'archetype' });
+        result = fire ? program.parseChapter(text) : program.parseArchetype(text);
       } catch (err) {
         lastErr = err;
         if (err instanceof claude.ClaudeBusyError) break;
@@ -174,14 +178,17 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
     const chartId = String(b.chartId || '');
     if (!UUID_RE.test(chartId)) return res.status(400).json({ error: 'bad_chart' });
     const lang = cleanLang(b.lang);
+    // 'work' (free money archetype) or 'fire' (book FIRE, chapter 1 as a gift).
+    const topic = b.topic === 'fire' ? 'fire' : 'work';
     try {
       const chart = await pool.query('SELECT id FROM web_charts WHERE id = $1', [chartId]);
       if (!chart.rows.length) return res.status(404).json({ error: 'chart_not_found' });
       const token = crypto.randomBytes(32).toString('base64url');
-      await pool.query(`INSERT INTO tali_sessions (token, web_chart_id, lang, topic) VALUES ($1, $2, $3, 'work')`, [
+      await pool.query(`INSERT INTO tali_sessions (token, web_chart_id, lang, topic) VALUES ($1, $2, $3, $4)`, [
         token,
         chartId,
         lang,
+        topic,
       ]);
       return res.json({ token });
     } catch (err) {
@@ -218,7 +225,22 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
 
       // A retry after a failed try sends no answers: the saved ones are used.
       const hasSaved = Object.keys(s.intake || {}).length > 0;
-      if (!hasSaved || b.name || b.work_now) {
+      if (s.topic === 'fire' && (!hasSaved || b.occupation != null)) {
+        // Book FIRE: name and gender from the chart form, one question (may be skipped).
+        const intake = {
+          name: cleanName(b.name),
+          occupation: cleanAnswer(b.occupation, 80),
+          sphere: cleanAnswer(b.sphere, 300),
+          ...(cleanGender(b.gender) ? { gender: cleanGender(b.gender) } : {}),
+        };
+        await pool.query(`UPDATE tali_sessions SET name = $2, intake = $3, updated_at = now() WHERE id = $1`, [
+          s.id,
+          intake.name || null,
+          JSON.stringify(intake),
+        ]);
+        s.name = intake.name;
+        s.intake = intake;
+      } else if (s.topic !== 'fire' && (!hasSaved || b.name || b.work_now)) {
         const intake = {
           name: cleanName(b.name),
           work_now: cleanAnswer(b.work_now),

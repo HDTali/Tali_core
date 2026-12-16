@@ -10,7 +10,8 @@ const path = require('path');
 const knowledge = require('./taliKnowledge');
 
 const DIR = path.join(__dirname, '..', 'content', 'tali');
-const TOPICS = ['work'];
+const TOPICS = ['work', 'fire']; // fire: book FIRE, chapter 1 as a gift (16.12.2026)
+const REQUIRED = { work: ['BASE', 'CRISIS', 'ARCHETYPE', 'SECTION', 'COACH'], fire: ['BASE', 'CRISIS', 'CHAPTER_1', 'SOURCE_1'] };
 
 // ---- Reading the programme file ----
 const cache = new Map(); // topic -> { mtime, blocks }
@@ -43,7 +44,7 @@ function loadBlocks(topic) {
     }
   }
   flush();
-  for (const need of ['BASE', 'CRISIS', 'ARCHETYPE', 'SECTION', 'COACH']) {
+  for (const need of REQUIRED[topic]) {
     if (!blocks[need]) throw new Error(`Tali programme ${topic}: block [${need}] is missing`);
   }
   cache.set(topic, { mtime, blocks });
@@ -122,6 +123,15 @@ function chartText(thdData) {
 
 function intakeText(intake) {
   const i = intake || {};
+  if (i.occupation != null || i.sphere != null) {
+    // Book FIRE: one question with options, then the field (both may be skipped).
+    return [
+      `Имя: ${i.name || '—'}`,
+      `Пол: ${i.gender === 'female' ? 'женский' : i.gender === 'male' ? 'мужской' : 'не указан'}`,
+      `Чем сейчас занимается: ${i.occupation || "не ответил на вопрос"}`,
+      `Сфера: ${i.sphere || '—'}`,
+    ].join('\n');
+  }
   return [
     `Имя: ${i.name || '—'}`,
     `Пол: ${i.gender === 'female' ? 'женский' : i.gender === 'male' ? 'мужской' : 'не указан'}`,
@@ -205,4 +215,47 @@ function parseArchetype(text) {
   return out;
 }
 
-module.exports = { loadBlocks, block, fill, chartText, intakeText, genderRule, dataBlock, rules, archetypeRequest, parseArchetype, TOPICS };
+// ---- Book FIRE, chapter 1 (the gift) ----
+function chapterRequest({ lang, name, thdData, intake }) {
+  const topic = 'fire';
+  const system = `${rules(topic)}\n\n---\n\n${block(topic, 'CHAPTER_1')}\n\n---\n\nАвторские тексты Натали для главы 1:\n\n${block(topic, 'SOURCE_1')}`;
+  return {
+    system,
+    messages: [
+      {
+        role: 'user',
+        content: `${dataBlock({ lang, name, thdData, intake })}\n\nНапиши главу 1 «Моя природная роль» по правилам. Верни только JSON.`,
+      },
+    ],
+  };
+}
+
+function parseChapter(text) {
+  const raw = String(text || '').trim();
+  if (raw.startsWith('[ALERT]')) return { alert: true, reply: raw.replace(/^\[ALERT\]\s*/, '').trim() };
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('chapter: no JSON in answer');
+  const a = JSON.parse(raw.slice(start, end + 1));
+  const str = (v, max) => String(v || '').trim().slice(0, max);
+  const out = {
+    chapter: 1,
+    epigraph: str(a.epigraph, 400),
+    intro: str(a.intro, 1200),
+    sections: (Array.isArray(a.sections) ? a.sections : [])
+      .slice(0, 5)
+      .map((p) => ({ title: str(p && p.title, 120), text: str(p && p.text, 2500) }))
+      .filter((p) => p.title && p.text),
+    quote: str(a.quote, 400),
+    example: str(a.example, 1200),
+    discovery: str(a.discovery, 400),
+    question: str(a.question, 300),
+    next: str(a.next, 400),
+  };
+  if (!out.intro || out.sections.length < 2 || !out.discovery) throw new Error('chapter: JSON is missing fields');
+  return out;
+}
+
+module.exports = {
+  chapterRequest,
+  parseChapter, loadBlocks, block, fill, chartText, intakeText, genderRule, dataBlock, rules, archetypeRequest, parseArchetype, TOPICS };
