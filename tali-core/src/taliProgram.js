@@ -124,10 +124,18 @@ function intakeText(intake) {
   const i = intake || {};
   return [
     `Имя: ${i.name || '—'}`,
+    `Пол: ${i.gender === 'female' ? 'женский' : i.gender === 'male' ? 'мужской' : 'не указан'}`,
     `Чем сейчас зарабатывает: ${i.work_now || '—'}`,
     `Что не так с работой и деньгами: ${i.problem || '—'}`,
     `Что хочет, чтобы изменилось через полгода: ${i.goal || '—'}`,
   ].join('\n');
+}
+
+// RU/UA: write in the reader's gender, never with "(а)" brackets (Natalia, 16.12.2026).
+function genderRule(gender) {
+  if (gender === 'female') return 'женский: в русском и украинском тексте обращайся к человеку в женском роде (создана, готова).';
+  if (gender === 'male') return 'мужской: в русском и украинском тексте обращайся к человеку в мужском роде (создан, готов).';
+  return 'не указан: в русском и украинском тексте строй фразы без родовых окончаний, без скобок вида «создан(а)».';
 }
 
 // Data goes in clearly marked blocks after the rules, so the rules stay first and cacheable.
@@ -137,6 +145,7 @@ function dataBlock({ lang, name, thdData, intake, withKnowledge = false }) {
   return [
     `Язык ответа (lang): ${lang}`,
     `Имя человека (name): ${name || '—'}`,
+    `Род обращения: ${genderRule(intake && intake.gender)}`,
     '',
     '<chart>',
     chartText(thdData),
@@ -196,4 +205,4 @@ function parseArchetype(text) {
   return out;
 }
 
-module.exports = { loadBlocks, block, fill, chartText, intakeText, dataBlock, rules, archetypeRequest, parseArchetype, TOPICS };
+module.exports = { loadBlocks, block, fill, chartText, intakeText, genderRule, dataBlock, rules, archetypeRequest, parseArchetype, TOPICS };

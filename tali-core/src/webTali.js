@@ -37,6 +37,11 @@ function cleanAnswer(v, max = 500) {
     .slice(0, max);
 }
 
+// How Tali addresses the reader in RU/UA (chart form buttons, 16.12.2026). Anything else: not given.
+function cleanGender(v) {
+  return v === 'female' || v === 'male' ? v : null;
+}
+
 function cleanName(v) {
   return String(v || '')
     .replace(/[^\p{L}\p{M}' .-]/gu, '')
@@ -218,6 +223,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
           work_now: cleanAnswer(b.work_now),
           problem: cleanAnswer(b.problem),
           goal: cleanAnswer(b.goal),
+          ...(cleanGender(b.gender) ? { gender: cleanGender(b.gender) } : {}),
         };
         if (!intake.name || !intake.work_now || !intake.problem || !intake.goal) {
           return res.status(400).json({ error: 'answers_required' });
@@ -241,4 +247,4 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
   });
 }
 
-module.exports = { register, _test: { publicState, cleanAnswer, cleanName } };
+module.exports = { register, _test: { publicState, cleanAnswer, cleanName, cleanGender } };
