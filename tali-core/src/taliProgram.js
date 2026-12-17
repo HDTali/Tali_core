@@ -248,7 +248,7 @@ function parseChapter(text) {
       .filter((p) => p.title && p.text),
     quote: str(a.quote, 400),
     example: str(a.example, 1200),
-    discovery: str(a.discovery, 400),
+    discovery: str(a.discovery, 700),
     question: str(a.question, 600),
     next: str(a.next, 400),
   };
