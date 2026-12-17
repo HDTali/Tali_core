@@ -153,7 +153,51 @@ async function generateArchetype(sessionId) {
   }
 }
 
+// ---- Book FIRE chapter preview for Natalia (17.12.2026) ----
+// Only for charts listed here (Natalia's own chart), so the paid chapters are not
+// given away. Results live in memory until the next restart; nothing is stored.
+const PREVIEW_CHARTS = new Set(['c9d53ea9-4b37-43b0-8ad8-ecc50a26330f']);
+const previews = new Map(); // `${chartId}:${chapter}` -> { pending, chapter, error, at }
+
+async function makePreview(chartId, chapter, lang, intake) {
+  const id = `${chartId}:${chapter}`;
+  previews.set(id, { pending: true, at: Date.now() });
+  try {
+    const r = await pool.query('SELECT thd_data FROM web_charts WHERE id = $1', [chartId]);
+    if (!r.rows.length) throw new Error('chart_not_found');
+    const req = program.chapterRequest({ lang, name: intake.name, thdData: r.rows[0].thd_data, intake, chapter });
+    const { text } = await claude.ask({ ...req, maxTokens: 20000, model: CHAPTER_MODEL, effort: 'high', label: `fire-ch${chapter}-preview` });
+    previews.set(id, { pending: false, chapter: program.parseChapter(text, chapter), at: Date.now() });
+  } catch (err) {
+    console.error('[web/tali] preview failed:', id, err.message);
+    previews.set(id, { pending: false, error: String(err.message).slice(0, 200), at: Date.now() });
+  }
+}
+
 function register(router, { clientIp, overLimit, UUID_RE }) {
+  // ---- POST /web/tali/preview {chartId, chapter, lang, name, gender, occupation, sphere} ----
+  // ---- GET  /web/tali/preview?chartId&chapter ----
+  router.post('/tali/preview', async (req, res) => {
+    const b = req.body || {};
+    const chartId = String(b.chartId || '');
+    if (!UUID_RE.test(chartId) || !PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
+    const chapter = Number(b.chapter) === 2 ? 2 : 1;
+    const cur = previews.get(`${chartId}:${chapter}`);
+    if (cur && cur.pending) return res.json({ pending: true });
+    const intake = {
+      name: cleanAnswer(b.name, 40), gender: cleanGender(b.gender),
+      occupation: cleanAnswer(b.occupation, 80), sphere: cleanAnswer(b.sphere, 200),
+    };
+    makePreview(chartId, chapter, cleanLang(b.lang), intake);
+    return res.json({ pending: true });
+  });
+  router.get('/tali/preview', (req, res) => {
+    const chartId = String(req.query.chartId || '');
+    if (!PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
+    const chapter = Number(req.query.chapter) === 2 ? 2 : 1;
+    return res.json(previews.get(`${chartId}:${chapter}`) || { pending: false, none: true });
+  });
+
   // ---- GET /web/reading-text — the free first reading, shown on the result page ----
   router.get('/reading-text', async (req, res) => {
     const chartId = String(req.query.chartId || '');

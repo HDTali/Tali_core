@@ -215,22 +215,27 @@ function parseArchetype(text) {
   return out;
 }
 
-// ---- Book FIRE, chapter 1 (the gift) ----
-function chapterRequest({ lang, name, thdData, intake }) {
+// ---- Book FIRE chapters: 1 is the gift, 2 (17.12.2026) is in preview for Natalia ----
+const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»' };
+
+function chapterRequest({ lang, name, thdData, intake, chapter = 1 }) {
   const topic = 'fire';
-  const system = `${rules(topic)}\n\n---\n\n${block(topic, 'STYLE')}\n\n---\n\n${block(topic, 'EXAMPLE_1')}\n\n---\n\n${block(topic, 'CHAPTER_1')}\n\n---\n\nАвторские тексты Натали для главы 1:\n\n${block(topic, 'SOURCE_1')}`;
+  const n = chapter === 2 ? 2 : 1;
+  const isReflector = ((thdData && thdData.chart && thdData.chart.type) || '') === 'Reflector';
+  const crosses = n === 2 && isReflector ? `\n\n---\n\n${block(topic, 'CROSSES')}` : '';
+  const system = `${rules(topic)}\n\n---\n\n${block(topic, 'STYLE')}\n\n---\n\n${block(topic, 'EXAMPLE_1')}\n\n---\n\n${block(topic, `CHAPTER_${n}`)}\n\n---\n\nАвторские тексты Натали для главы ${n}:\n\n${block(topic, `SOURCE_${n}`)}${crosses}`;
   return {
     system,
     messages: [
       {
         role: 'user',
-        content: `${dataBlock({ lang, name, thdData, intake })}\n\nНапиши главу 1 «Моя природная роль» по правилам. Верни только JSON.`,
+        content: `${dataBlock({ lang, name, thdData, intake })}\n\nНапиши ${CHAPTER_TITLES[n]} по правилам. Верни только JSON.`,
       },
     ],
   };
 }
 
-function parseChapter(text) {
+function parseChapter(text, chapter = 1) {
   const raw = String(text || '').trim();
   if (raw.startsWith('[ALERT]')) return { alert: true, reply: raw.replace(/^\[ALERT\]\s*/, '').trim() };
   const start = raw.indexOf('{');
@@ -239,11 +244,11 @@ function parseChapter(text) {
   const a = JSON.parse(raw.slice(start, end + 1));
   const str = (v, max) => String(v || '').trim().slice(0, max);
   const out = {
-    chapter: 1,
+    chapter: chapter === 2 ? 2 : 1,
     epigraph: str(a.epigraph, 400),
     intro: str(a.intro, 1200),
     sections: (Array.isArray(a.sections) ? a.sections : [])
-      .slice(0, 5)
+      .slice(0, chapter === 2 ? 12 : 5)
       .map((p) => ({ title: str(p && p.title, 120), text: str(p && p.text, 2500) }))
       .filter((p) => p.title && p.text),
     quote: str(a.quote, 400),
@@ -252,7 +257,7 @@ function parseChapter(text) {
     question: str(a.question, 600),
     next: str(a.next, 400),
   };
-  if (!out.intro || out.sections.length < 2 || !out.discovery) throw new Error('chapter: JSON is missing fields');
+  if (!out.intro || out.sections.length < (chapter === 2 ? 1 : 2) || !out.discovery) throw new Error('chapter: JSON is missing fields');
   return out;
 }
 
