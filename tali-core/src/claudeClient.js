@@ -18,7 +18,7 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 let client = null;
 function getClient() {
-  if (!client) client = new Anthropic({ maxRetries: 1, timeout: 150 * 1000 });
+  if (!client) client = new Anthropic({ maxRetries: 1, timeout: 300 * 1000 });
   return client;
 }
 
@@ -44,19 +44,20 @@ class ClaudeBusyError extends Error {}
  * think:    true for long writing (sections), false for short answers
  * Returns the answer text.
  */
-async function ask({ system, messages, maxTokens = 4000, think = false, label = 'tali' }) {
+async function ask({ system, messages, maxTokens = 4000, think = false, label = 'tali', model = MODEL, effort }) {
   if (overDailyLimit()) throw new ClaudeBusyError('daily Claude limit reached');
   used += 1;
 
   const started = Date.now();
   const res = await getClient().beta.messages.create({
-    model: MODEL,
+    model,
     max_tokens: maxTokens,
     betas: [FALLBACK_BETA],
     fallbacks: 'default',
     // Short answers: no extended thinking (fast). Sections: adaptive thinking at medium effort.
-    thinking: think ? { type: 'adaptive' } : { type: 'between_tools' },
-    output_config: { effort: think ? 'medium' : 'high' },
+    // Opus 5.5 always thinks (adaptive); "between_tools" exists only on Sonnet 5.5.
+    thinking: think || model !== MODEL ? { type: 'adaptive' } : { type: 'between_tools' },
+    output_config: { effort: effort || (think ? 'medium' : 'high') },
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages,
   });

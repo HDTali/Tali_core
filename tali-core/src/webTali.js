@@ -16,6 +16,7 @@ const webReading = require('./webReading');
 const { typeKey } = require('./webKeys');
 const program = require('./taliProgram');
 const claude = require('./claudeClient');
+const CHAPTER_MODEL = 'claude-opus-5-5';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const LANGS = ['en', 'uk', 'ru'];
@@ -118,7 +119,12 @@ async function generateArchetype(sessionId) {
     let lastErr = null;
     for (let i = 0; i < 2 && !result; i++) {
       try {
-        const { text } = await claude.ask({ ...req, maxTokens: 7000, label: fire ? 'fire-ch1' : 'archetype' });
+        // Book chapters (18.12.2026, Natalia's test): Claude Opus 5.5 with thinking, the strongest writer.
+        const { text } = await claude.ask(
+          fire
+            ? { ...req, maxTokens: 20000, model: CHAPTER_MODEL, effort: 'high', label: 'fire-ch1' }
+            : { ...req, maxTokens: 7000, label: 'archetype' }
+        );
         result = fire ? program.parseChapter(text) : program.parseArchetype(text);
       } catch (err) {
         lastErr = err;
