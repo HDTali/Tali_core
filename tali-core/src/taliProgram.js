@@ -249,7 +249,7 @@ function parseChapter(text) {
     quote: str(a.quote, 400),
     example: str(a.example, 1200),
     discovery: str(a.discovery, 400),
-    question: str(a.question, 300),
+    question: str(a.question, 600),
     next: str(a.next, 400),
   };
   if (!out.intro || out.sections.length < 2 || !out.discovery) throw new Error('chapter: JSON is missing fields');
