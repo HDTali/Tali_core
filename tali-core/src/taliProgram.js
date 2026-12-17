@@ -218,7 +218,7 @@ function parseArchetype(text) {
 // ---- Book FIRE, chapter 1 (the gift) ----
 function chapterRequest({ lang, name, thdData, intake }) {
   const topic = 'fire';
-  const system = `${rules(topic)}\n\n---\n\n${block(topic, 'CHAPTER_1')}\n\n---\n\nАвторские тексты Натали для главы 1:\n\n${block(topic, 'SOURCE_1')}`;
+  const system = `${rules(topic)}\n\n---\n\n${block(topic, 'STYLE')}\n\n---\n\n${block(topic, 'CHAPTER_1')}\n\n---\n\nАвторские тексты Натали для главы 1:\n\n${block(topic, 'SOURCE_1')}`;
   return {
     system,
     messages: [
