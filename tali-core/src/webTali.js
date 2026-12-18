@@ -181,7 +181,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
     const b = req.body || {};
     const chartId = String(b.chartId || '');
     if (!UUID_RE.test(chartId) || !PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
-    const chapter = [2, 3].includes(Number(b.chapter)) ? Number(b.chapter) : 1;
+    const chapter = [2, 3, 4].includes(Number(b.chapter)) ? Number(b.chapter) : 1;
     const cur = previews.get(`${chartId}:${chapter}`);
     if (cur && cur.pending) return res.json({ pending: true });
     const intake = {
@@ -194,7 +194,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
   router.get('/tali/preview', (req, res) => {
     const chartId = String(req.query.chartId || '');
     if (!PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
-    const chapter = [2, 3].includes(Number(req.query.chapter)) ? Number(req.query.chapter) : 1;
+    const chapter = [2, 3, 4].includes(Number(req.query.chapter)) ? Number(req.query.chapter) : 1;
     return res.json(previews.get(`${chartId}:${chapter}`) || { pending: false, none: true });
   });
 
