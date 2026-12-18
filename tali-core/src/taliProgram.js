@@ -95,6 +95,36 @@ const RU = {
 const tr = (dict, v) => (v ? (dict[v] ? `${dict[v]} (${v})` : v) : '—');
 const list = (arr, fn) => (Array.isArray(arr) && arr.length ? arr.map(fn).join(', ') : '—');
 
+// Natalia's Russian names of channels and crosses, the same as on the site (18.12.2026),
+// so Tali does not translate them on its own ("Капитуляция" instead of "Сдача").
+let HD_NAMES = null;
+function hdNames() {
+  if (HD_NAMES === null) {
+    try {
+      HD_NAMES = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'content', 'tali', 'hd_names.ru.json'), 'utf8'));
+    } catch (err) {
+      HD_NAMES = {};
+    }
+  }
+  return HD_NAMES;
+}
+function channelRu(id) {
+  const parts = String(id || '').split(/[-/]/).map((x) => parseInt(x, 10));
+  if (parts.length !== 2 || parts.some(Number.isNaN)) return '';
+  const key = parts.sort((a, b) => a - b).join('-');
+  return (hdNames().channels || {})[key] || '';
+}
+function crossRu(cross) {
+  const m = /^(Right Angle|Juxtaposition|Left Angle)\s+Cross\s+of\s+(?:the\s+)?(.+?)\s*(\d*)\s*(\(.*\))?\s*$/i.exec(String(cross || '').trim());
+  if (!m) return '';
+  const angle = /^right/i.test(m[1]) ? 'right' : /^left/i.test(m[1]) ? 'left' : 'juxta';
+  const theme = m[2].toLowerCase().trim();
+  const n = hdNames();
+  const all = n.crosses || {};
+  const name = all[`${angle}:${theme}`] || all[theme] || all[theme.replace(/s$/, '')];
+  return name ? `${name} ${(n.angles || {})[angle] || ''}`.trim() : '';
+}
+
 function chartText(thdData) {
   const d = thdData || {};
   const c = d.chart || {};
@@ -109,10 +139,10 @@ function chartText(thdData) {
     `Определённость: ${c.definition || '—'}`,
     `Подпись (знак верного пути): ${c.signature || '—'}`,
     `Тема ложного «я»: ${c.notSelfTheme || '—'}`,
-    `Инкарнационный крест: ${c.incarnationCross || '—'}`,
+    `Инкарнационный крест: ${c.incarnationCross || '—'}${crossRu(c.incarnationCross) ? ` (название у Натали: ${crossRu(c.incarnationCross)})` : ''}`,
     `Определённые центры: ${list(centers.defined, (x) => tr(RU.center, x))}`,
     `Открытые (неопределённые) центры: ${list(centers.open, (x) => tr(RU.center, x))}`,
-    `Каналы (только эти, других у человека нет): ${list(d.channels, (ch) => `${ch.id || ch.gates}${ch.name ? ` ${ch.name}` : ''}`)}`,
+    `Каналы (только эти, других у человека нет): ${list(d.channels, (ch) => `${ch.id || ch.gates}${ch.name ? ` ${ch.name}` : ''}${channelRu(ch.id || ch.gates) ? ` (название у Натали: ${channelRu(ch.id || ch.gates)})` : ''}`)}`,
   ];
   if (phs.environment) {
     const eo = String(phs.environmentOrientation || '').toLowerCase();
