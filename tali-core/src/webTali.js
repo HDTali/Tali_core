@@ -159,13 +159,27 @@ async function generateArchetype(sessionId) {
 const PREVIEW_CHARTS = new Set(['c9d53ea9-4b37-43b0-8ad8-ecc50a26330f']);
 const previews = new Map(); // `${chartId}:${chapter}` -> { pending, chapter, error, at }
 
+function previousChapters(chartId) {
+  const parts = [];
+  for (let k = 1; k <= 5; k += 1) {
+    const p = previews.get(`${chartId}:${k}`);
+    const c = p && p.chapter;
+    if (!c) continue;
+    const titles = (c.sections || []).map((s) => s.title).join('; ');
+    parts.push(`Глава ${k}. Разделы: ${titles}\nГлавное открытие: ${c.discovery}`);
+  }
+  return parts.join('\n\n');
+}
+
 async function makePreview(chartId, chapter, lang, intake) {
   const id = `${chartId}:${chapter}`;
   previews.set(id, { pending: true, at: Date.now() });
   try {
     const r = await pool.query('SELECT thd_data FROM web_charts WHERE id = $1', [chartId]);
     if (!r.rows.length) throw new Error('chart_not_found');
-    const req = program.chapterRequest({ lang, name: intake.name, thdData: r.rows[0].thd_data, intake, chapter });
+    // Chapter 6 gathers the conclusions of chapters 1-5 written for this chart (if they are in memory).
+    const previous = chapter === 6 ? previousChapters(chartId) : '';
+    const req = program.chapterRequest({ lang, name: intake.name, thdData: r.rows[0].thd_data, intake, chapter, previous });
     const { text } = await claude.ask({ ...req, maxTokens: 20000, model: CHAPTER_MODEL, effort: 'high', label: `fire-ch${chapter}-preview` });
     previews.set(id, { pending: false, chapter: program.parseChapter(text, chapter), at: Date.now() });
   } catch (err) {
@@ -181,7 +195,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
     const b = req.body || {};
     const chartId = String(b.chartId || '');
     if (!UUID_RE.test(chartId) || !PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
-    const chapter = [2, 3, 4, 5].includes(Number(b.chapter)) ? Number(b.chapter) : 1;
+    const chapter = [2, 3, 4, 5, 6].includes(Number(b.chapter)) ? Number(b.chapter) : 1;
     const cur = previews.get(`${chartId}:${chapter}`);
     if (cur && cur.pending) return res.json({ pending: true });
     const intake = {
@@ -194,7 +208,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
   router.get('/tali/preview', (req, res) => {
     const chartId = String(req.query.chartId || '');
     if (!PREVIEW_CHARTS.has(chartId)) return res.status(403).json({ error: 'not_allowed' });
-    const chapter = [2, 3, 4, 5].includes(Number(req.query.chapter)) ? Number(req.query.chapter) : 1;
+    const chapter = [2, 3, 4, 5, 6].includes(Number(req.query.chapter)) ? Number(req.query.chapter) : 1;
     return res.json(previews.get(`${chartId}:${chapter}`) || { pending: false, none: true });
   });
 

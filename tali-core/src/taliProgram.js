@@ -219,11 +219,11 @@ function parseArchetype(text) {
 }
 
 // ---- Book FIRE chapters: 1 is the gift, 2 (17.12.2026) is in preview for Natalia ----
-const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»', 3: 'главу 3 «Где я теряю свой потенциал»', 4: 'главу 4 «Мой способ реализации и заработка»', 5: 'главу 5 «Мои условия для раскрытия потенциала»' };
+const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»', 3: 'главу 3 «Где я теряю свой потенциал»', 4: 'главу 4 «Мой способ реализации и заработка»', 5: 'главу 5 «Мои условия для раскрытия потенциала»', 6: 'главу 6 «Моя персональная карта реализации»' };
 
-function chapterRequest({ lang, name, thdData, intake, chapter = 1 }) {
+function chapterRequest({ lang, name, thdData, intake, chapter = 1, previous = '' }) {
   const topic = 'fire';
-  const n = [1, 2, 3, 4, 5].includes(chapter) ? chapter : 1;
+  const n = [1, 2, 3, 4, 5, 6].includes(chapter) ? chapter : 1;
   const isReflector = ((thdData && thdData.chart && thdData.chart.type) || '') === 'Reflector';
   const crosses = (n === 2 && isReflector) || n === 4 ? `\n\n---\n\n${block(topic, 'CROSSES')}` : '';
   const system = `${rules(topic)}\n\n---\n\n${block(topic, 'STYLE')}\n\n---\n\n${block(topic, 'EXAMPLE_1')}\n\n---\n\n${block(topic, `CHAPTER_${n}`)}\n\n---\n\nАвторские тексты Натали для главы ${n}:\n\n${block(topic, `SOURCE_${n}`)}${crosses}`;
@@ -232,7 +232,7 @@ function chapterRequest({ lang, name, thdData, intake, chapter = 1 }) {
     messages: [
       {
         role: 'user',
-        content: `${dataBlock({ lang, name, thdData, intake })}\n\nНапиши ${CHAPTER_TITLES[n]} по правилам. Верни только JSON.`,
+        content: `${dataBlock({ lang, name, thdData, intake })}${n === 6 && previous ? `\n\n<previous_chapters>\n${String(previous).replace(/[<>]/g, '')}\n</previous_chapters>` : ''}\n\nНапиши ${CHAPTER_TITLES[n]} по правилам. Верни только JSON.`,
       },
     ],
   };
@@ -247,7 +247,7 @@ function parseChapter(text, chapter = 1) {
   const a = JSON.parse(raw.slice(start, end + 1));
   const str = (v, max) => String(v || '').trim().slice(0, max);
   const out = {
-    chapter: [1, 2, 3, 4, 5].includes(chapter) ? chapter : 1,
+    chapter: [1, 2, 3, 4, 5, 6].includes(chapter) ? chapter : 1,
     epigraph: str(a.epigraph, 400),
     intro: str(a.intro, 1800),
     sections: (Array.isArray(a.sections) ? a.sections : [])
