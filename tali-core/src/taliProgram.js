@@ -246,16 +246,16 @@ function parseChapter(text, chapter = 1) {
   const out = {
     chapter: [1, 2, 3].includes(chapter) ? chapter : 1,
     epigraph: str(a.epigraph, 400),
-    intro: str(a.intro, 1200),
+    intro: str(a.intro, 1800),
     sections: (Array.isArray(a.sections) ? a.sections : [])
       .slice(0, chapter === 2 ? 12 : chapter === 3 ? 10 : 5)
       .map((p) => ({ title: str(p && p.title, 120), text: str(p && p.text, 2500) }))
       .filter((p) => p.title && p.text),
     quote: str(a.quote, 400),
     example: str(a.example, 1200),
-    discovery: str(a.discovery, 700),
-    question: str(a.question, 600),
-    next: str(a.next, 400),
+    discovery: str(a.discovery, 2400),
+    question: str(a.question, 900),
+    next: str(a.next, 700),
   };
   if (!out.intro || out.sections.length < (chapter === 1 ? 2 : 1) || !out.discovery) throw new Error('chapter: JSON is missing fields');
   return out;
