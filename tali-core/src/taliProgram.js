@@ -114,7 +114,10 @@ function chartText(thdData) {
     `Открытые (неопределённые) центры: ${list(centers.open, (x) => tr(RU.center, x))}`,
     `Каналы (только эти, других у человека нет): ${list(d.channels, (ch) => `${ch.id || ch.gates}${ch.name ? ` ${ch.name}` : ''}`)}`,
   ];
-  if (phs.environment) lines.push(`Среда (PHS): ${phs.environment}`);
+  if (phs.environment) {
+    const eo = String(phs.environmentOrientation || '').toLowerCase();
+    lines.push(`Среда (PHS): ${phs.environment}${eo === 'left' ? ' | ориентация: левая' : eo === 'right' ? ' | ориентация: правая' : ''}`);
+  }
   if (phs.digestion) lines.push(`Питание (PHS): ${phs.digestion}`);
   if (rp.motivation) lines.push(`Мотивация: ${rp.motivation}`);
   if (rp.perspective) lines.push(`Взгляд: ${rp.perspective}`);
@@ -216,11 +219,11 @@ function parseArchetype(text) {
 }
 
 // ---- Book FIRE chapters: 1 is the gift, 2 (17.12.2026) is in preview for Natalia ----
-const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»', 3: 'главу 3 «Где я теряю свой потенциал»', 4: 'главу 4 «Мой способ реализации и заработка»' };
+const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»', 3: 'главу 3 «Где я теряю свой потенциал»', 4: 'главу 4 «Мой способ реализации и заработка»', 5: 'главу 5 «Мои условия для раскрытия потенциала»' };
 
 function chapterRequest({ lang, name, thdData, intake, chapter = 1 }) {
   const topic = 'fire';
-  const n = [1, 2, 3, 4].includes(chapter) ? chapter : 1;
+  const n = [1, 2, 3, 4, 5].includes(chapter) ? chapter : 1;
   const isReflector = ((thdData && thdData.chart && thdData.chart.type) || '') === 'Reflector';
   const crosses = (n === 2 && isReflector) || n === 4 ? `\n\n---\n\n${block(topic, 'CROSSES')}` : '';
   const system = `${rules(topic)}\n\n---\n\n${block(topic, 'STYLE')}\n\n---\n\n${block(topic, 'EXAMPLE_1')}\n\n---\n\n${block(topic, `CHAPTER_${n}`)}\n\n---\n\nАвторские тексты Натали для главы ${n}:\n\n${block(topic, `SOURCE_${n}`)}${crosses}`;
@@ -244,11 +247,11 @@ function parseChapter(text, chapter = 1) {
   const a = JSON.parse(raw.slice(start, end + 1));
   const str = (v, max) => String(v || '').trim().slice(0, max);
   const out = {
-    chapter: [1, 2, 3, 4].includes(chapter) ? chapter : 1,
+    chapter: [1, 2, 3, 4, 5].includes(chapter) ? chapter : 1,
     epigraph: str(a.epigraph, 400),
     intro: str(a.intro, 1800),
     sections: (Array.isArray(a.sections) ? a.sections : [])
-      .slice(0, chapter === 2 ? 12 : chapter === 3 || chapter === 4 ? 14 : 5)
+      .slice(0, chapter === 2 ? 12 : chapter >= 3 ? 14 : 5)
       .map((p) => ({ title: str(p && p.title, 120), text: str(p && p.text, 2500) }))
       .filter((p) => p.title && p.text),
     quote: str(a.quote, 400),
