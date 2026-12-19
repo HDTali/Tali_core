@@ -156,7 +156,7 @@ async function generateArchetype(sessionId) {
 // ---- Book FIRE chapter preview for Natalia (17.12.2026) ----
 // Only for charts listed here (Natalia's own chart), so the paid chapters are not
 // given away. Results live in memory until the next restart; nothing is stored.
-const PREVIEW_CHARTS = new Set(['c9d53ea9-4b37-43b0-8ad8-ecc50a26330f', '913b8749-67d8-4043-b45f-46dba6f2157b', '19df32e0-89f1-407e-be14-584508b920c9', 'fd4cadff-1d5f-4c74-a2c5-c6300482fb8e']); // Natalia, her husband, a Reflector and a Projector test reader
+const PREVIEW_CHARTS = new Set(['c9d53ea9-4b37-43b0-8ad8-ecc50a26330f', '913b8749-67d8-4043-b45f-46dba6f2157b', '19df32e0-89f1-407e-be14-584508b920c9', '2f1552af-d05c-4502-9f49-9d3c2fa1803e']); // Natalia, her husband, a Reflector and a Projector test reader
 const previews = new Map(); // `${chartId}:${chapter}` -> { pending, chapter, error, at }
 
 function previousChapters(chartId) {
