@@ -18,6 +18,7 @@ const program = require('./taliProgram');
 const claude = require('./claudeClient');
 const webOrders = require('./webOrders');
 const { callBodygraph } = require('./chartCalc');
+const bookPdf = require('./bookPdf');
 const CHAPTER_MODEL = 'claude-opus-5-5';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -204,6 +205,16 @@ async function onBookPaid(ref) {
 function siteOriginOf(req) {
   const origin = req.headers.origin;
   return origin && (ALLOWED_ORIGINS.includes(origin) || PREVIEW_ORIGIN_RE.test(origin)) ? origin : webOrders.SITE_URL;
+}
+
+// Promo for readers of the old Tali bot (19.12.2026): the first book for $9.9 until 31.12.2026
+// (Kyiv time). The word can be changed in Render: WEB_BOOK_PROMO_CODE (several, comma separated).
+const PROMO_PRICE = { USD: 9.9, UAH: 455 };
+const PROMO_UNTIL = Date.parse(process.env.WEB_BOOK_PROMO_UNTIL || '2026-12-31T21:59:59Z');
+const PROMO_CODES = (process.env.WEB_BOOK_PROMO_CODE || 'TALI,ТАЛИ').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+function promoOk(code) {
+  const c = String(code || '').trim().toUpperCase();
+  return !!c && Date.now() <= PROMO_UNTIL && PROMO_CODES.includes(c);
 }
 
 const bodygraphs = new Map(); // session id -> png buffer (small cache, cleared on restart)
@@ -482,7 +493,8 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
 
       const lang = s.lang;
       const currency = lang === 'uk' ? 'UAH' : 'USD';
-      const amount = BOOK_PRICE[currency];
+      if (b.promo && !promoOk(b.promo)) return res.status(400).json({ error: 'bad_promo' });
+      const amount = (b.promo ? PROMO_PRICE : BOOK_PRICE)[currency];
       const site = siteOriginOf(req);
       const bookUrl = `${site}${lang === 'en' ? '' : `/${lang}`}/book/?t=${encodeURIComponent(s.token)}`;
       let ref = null;
@@ -493,7 +505,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
            VALUES ($1, $2, 'fire', 'book', $3, $4, $5, $6, $2, $7, $8, $9)
            ON CONFLICT (order_ref) DO NOTHING RETURNING order_ref`,
           [webOrders.newRef(), lang, amount, currency, s.name || email.split('@')[0], email,
-            JSON.stringify({ bookUrl, taliSession: s.id }), webOrders.CONSENT_TEXTS[lang], webOrders.POLICY_VERSION]
+            JSON.stringify({ bookUrl, taliSession: s.id, ...(b.promo ? { promo: String(b.promo).trim().toUpperCase() } : {}) }), webOrders.CONSENT_TEXTS[lang], webOrders.POLICY_VERSION]
         );
         if (r.rows.length) ref = r.rows[0].order_ref;
       }
@@ -527,6 +539,36 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       return res.json(publicState(s));
     } catch (err) {
       console.error('[web/tali/chapter] failed:', err.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  // ---- POST /web/tali/promo {code} — is the promo code valid? -> {ok, price} ----
+  router.post('/tali/promo', (req, res) => {
+    if (overLimit(`tali-promo:${clientIp(req)}`, 30)) return res.status(429).json({ error: 'too_many_requests' });
+    const ok = promoOk((req.body || {}).code);
+    return res.json(ok ? { ok: true, price: PROMO_PRICE } : { ok: false });
+  });
+
+  // ---- GET /web/tali/book.pdf?t= — the book as a PDF file: the whole book once paid, else chapter 1 ----
+  router.get('/tali/book.pdf', async (req, res) => {
+    try {
+      const s = await sessionByToken(req.query.t);
+      if (!s || s.topic !== 'fire' || !s.archetype || s.archetype.crisis) return res.status(404).json({ error: 'not_found' });
+      const paid = await markPaid(s);
+      const chapters = { 1: s.archetype, ...(paid ? s.sections || {} : {}) };
+      let png = null;
+      if (paid && chapters[6]) {
+        png = bodygraphs.get(s.id) || (await callBodygraph(s.thd_data, { theme: 'site' }).catch(() => null));
+        if (png) bodygraphs.set(s.id, png);
+      }
+      const pdf = await bookPdf.renderBookPdf({ lang: s.lang, name: s.name || '', chapters, bodygraphPng: png });
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', `attachment; filename="${bookPdf.fileName(s.lang)}"`);
+      res.set('Cache-Control', 'no-store');
+      return res.send(pdf);
+    } catch (err) {
+      console.error('[web/tali/book.pdf] failed:', err.message);
       return res.status(500).json({ error: 'server_error' });
     }
   });
