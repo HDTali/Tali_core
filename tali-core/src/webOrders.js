@@ -59,12 +59,21 @@ const NAMES = {
     ru: { work: 'Работа и деньги', energy: 'Состояние и ресурс', self: 'Понять себя и свой потенциал', relationships: 'Любовь и отношения', couple: 'Разбор пары', child: 'Понять своего ребёнка', family: 'Разбор семьи' },
     en: { work: 'Career & Money', energy: 'Energy & Well-Being', self: 'Self-Discovery & Potential', relationships: 'Love & Relationships', couple: 'Couple Reading', child: 'Understanding Your Child', family: 'Family Dynamics' },
   },
+  // Book FIRE on the site (19.12.2026): written by Tali after payment, read on the site.
+  bookTopic: {
+    uk: { fire: 'Книга «Твій шлях реалізації»' },
+    ru: { fire: 'Книга «Мой путь реализации»' },
+    en: { fire: 'Book "My path of realization"' },
+  },
   format: {
     uk: { pdf: 'PDF-розбір', audio: 'Аудіорозбір', video: 'Онлайн-зустріч' },
     ru: { pdf: 'PDF-разбор', audio: 'Аудиоразбор', video: 'Онлайн-встреча' },
-    en: { pdf: 'PDF Reading', audio: 'Audio Reading', video: 'Live Session' },
+    en: { pdf: 'PDF Reading', audio: 'Audio Reading', video: 'Live Session', book: 'Personal book by your chart' },
   },
 };
+NAMES.format.uk.book = 'Особиста книга за картою';
+NAMES.format.ru.book = 'Личная книга по карте';
+for (const L of ['uk', 'ru', 'en']) Object.assign(NAMES.topic[L], NAMES.bookTopic[L]);
 
 const CONSENT_TEXTS = {
   uk: 'Я погоджуюся з Публічною офертою і Політикою конфіденційності.',
@@ -173,7 +182,8 @@ function checkoutFields(order, ref, siteOrigin) {
     description: `${NAMES.topic[order.lang][order.topic]} · ${NAMES.format[order.lang][order.format]} · ${ref}`,
     order_id: ref,
     language: order.lang === 'uk' ? 'uk' : 'en',
-    result_url: `${siteOrigin}${prefix}/order/thanks/?o=${encodeURIComponent(ref)}`,
+    // A book order goes back to the book itself (19.12.2026).
+    result_url: order.resultUrl || `${siteOrigin}${prefix}/order/thanks/?o=${encodeURIComponent(ref)}`,
     server_url: `${CORE_URL}/web/liqpay/callback`,
   };
   if (!isLive()) params.sandbox = 1;
@@ -244,6 +254,18 @@ const NEXT = {
 /** What happens next, as HTML and as plain text. Live sessions get the booking link. */
 function nextStep(row) {
   const L = row.lang;
+  if (row.format === 'book') {
+    const url = (row.details && row.details.bookUrl) || SITE_URL;
+    const words = {
+      uk: ['Тали вже пише твою книгу. Розділи відкриваються за цим посиланням, щойно будуть готові (зазвичай за кілька хвилин):', 'Відкрити мою книгу', 'Збережи цей лист: за посиланням книга завжди буде з тобою.'],
+      ru: ['Тали уже пишет твою книгу. Главы открываются по этой ссылке, как только будут готовы (обычно за несколько минут):', 'Открыть мою книгу', 'Сохрани это письмо: по ссылке книга всегда будет с тобой.'],
+      en: ['Tali is already writing your book. The chapters open at this link as soon as they are ready (usually within a few minutes):', 'Open my book', 'Keep this email: the link always takes you back to your book.'],
+    }[L];
+    return {
+      html: `${words[0]} <a href="${esc(url)}" style="color:#765B37"><b>${words[1]}</b></a>. ${words[2]}`,
+      text: `${words[0]} ${url}\n\n${words[2]}`,
+    };
+  }
   if (row.format !== 'video') return { html: NEXT[L][row.format], text: NEXT[L][row.format] };
   const a = `<a href="${BOOKING_URL}" style="color:#765B37">`;
   const ref = esc(row.order_ref);
@@ -346,6 +368,7 @@ module.exports = {
   newRef,
   clientLetter,
   natalyLetter,
+  CONSENT_TEXTS,
   keys,
   _test: { sign, priceFor, currencyFor, cleanDate, cleanTime },
 };

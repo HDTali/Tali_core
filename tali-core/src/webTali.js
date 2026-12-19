@@ -16,6 +16,8 @@ const webReading = require('./webReading');
 const { typeKey } = require('./webKeys');
 const program = require('./taliProgram');
 const claude = require('./claudeClient');
+const webOrders = require('./webOrders');
+const { callBodygraph } = require('./chartCalc');
 const CHAPTER_MODEL = 'claude-opus-5-5';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -81,8 +83,130 @@ function publicState(s) {
     steps: s.steps_done || {},
     coachLeft: Math.max(0, (s.coach_limit || 0) - (s.coach_used || 0)),
     expiresAt: s.expires_at,
+    ...(s.topic === 'fire' ? { book: bookState(s) } : {}),
   };
 }
+
+// ===========================================================================
+// Book FIRE, paid part (19.12.2026). Chapter 1 is the gift (archetype field).
+// After payment Tali writes chapters 2-5 at once, chapter 6 when the reader asks
+// for it (with the reader's answers). Chapters live in tali_sessions.sections
+// as {"2": chapter, ...}: no change to the database.
+// ===========================================================================
+const BOOK_PRICE = { USD: 19, UAH: 870 }; // change together with the site (lib/content/book.ts)
+const CHECKOUTS_PER_IP_PER_HOUR = Number(process.env.WEB_BOOK_CHECKOUTS_PER_IP_PER_HOUR || 10);
+const MAX_CHAPTER_TRIES = 3;
+const chapterJobs = new Set(); // `${sessionId}:${n}` being written now
+const chapterFailures = new Map(); // `${sessionId}:${n}` -> failed tries
+const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+const ALLOWED_ORIGINS = (process.env.WEB_ALLOWED_ORIGINS || 'http://localhost:3000').split(',').map((x) => x.trim()).filter(Boolean);
+const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.natalia-site-f18\.pages\.dev$/;
+
+function isPaid(s) {
+  return s.status === 'paid' || s.status === 'finished';
+}
+
+function bookState(s) {
+  const paid = isPaid(s);
+  const sections = s.sections || {};
+  const writing = [];
+  const failed = [];
+  for (let n = 2; n <= 6; n += 1) {
+    const key = `${s.id}:${n}`;
+    if (sections[n]) continue;
+    if (chapterJobs.has(key)) writing.push(n);
+    else if ((chapterFailures.get(key) || 0) >= MAX_CHAPTER_TRIES) failed.push(n);
+  }
+  return {
+    paid,
+    price: BOOK_PRICE,
+    chapters: paid ? sections : {},
+    writing: paid ? writing : [],
+    failed: paid ? failed : [],
+  };
+}
+
+function previousFromSession(s) {
+  const parts = [];
+  const all = { 1: s.archetype, ...(s.sections || {}) };
+  for (let k = 1; k <= 5; k += 1) {
+    const c = all[k];
+    if (!c || !c.sections) continue;
+    const titles = c.sections.map((x) => x.title).join('; ');
+    parts.push(`Глава ${k}. Разделы: ${titles}\nГлавное открытие: ${c.discovery || ''}`);
+  }
+  return parts.join('\n\n');
+}
+
+async function generateChapter(sessionId, n, readerAnswers = '') {
+  const key = `${sessionId}:${n}`;
+  if (chapterJobs.has(key)) return;
+  chapterJobs.add(key);
+  try {
+    const r = await pool.query(
+      `SELECT s.id, s.lang, s.name, s.intake, s.archetype, s.sections, s.status, w.thd_data
+       FROM tali_sessions s JOIN web_charts w ON w.id = s.web_chart_id WHERE s.id = $1`,
+      [sessionId]
+    );
+    const s = r.rows[0];
+    if (!s || !isPaid(s) || (s.sections || {})[n]) return;
+    const previous = n === 6 ? previousFromSession(s) : '';
+    const req = program.chapterRequest({ lang: s.lang, name: s.name, thdData: s.thd_data, intake: s.intake, chapter: n, previous, readerAnswers });
+    const { text } = await claude.ask({ ...req, maxTokens: 20000, model: CHAPTER_MODEL, effort: 'high', label: `fire-ch${n}` });
+    const chapter = program.parseChapter(text, n);
+    if (chapter.alert) throw new Error('unexpected alert in a book chapter');
+    await pool.query(
+      `UPDATE tali_sessions SET sections = sections || jsonb_build_object($2::text, $3::jsonb),
+              status = CASE WHEN $2 = '6' THEN 'finished' ELSE status END, updated_at = now() WHERE id = $1`,
+      [sessionId, String(n), JSON.stringify(chapter)]
+    );
+  } catch (err) {
+    chapterFailures.set(key, (chapterFailures.get(key) || 0) + 1);
+    console.error('[web/tali] book chapter failed:', key, err.message);
+  } finally {
+    chapterJobs.delete(key);
+  }
+}
+
+/** Chapters 2-5 that are not written yet and not being written: start them (not awaited). */
+function startChapters(s) {
+  if (!isPaid(s)) return;
+  for (let n = 2; n <= 5; n += 1) {
+    const key = `${s.id}:${n}`;
+    if ((s.sections || {})[n] || chapterJobs.has(key)) continue;
+    if ((chapterFailures.get(key) || 0) >= MAX_CHAPTER_TRIES) continue;
+    generateChapter(s.id, n);
+  }
+}
+
+/** The order of this session is paid: mark the session paid. Returns true if it is paid now. */
+async function markPaid(s) {
+  if (isPaid(s)) return true;
+  if (!s.order_ref) return false;
+  const o = await pool.query(`SELECT status FROM orders WHERE order_ref = $1`, [s.order_ref]);
+  if (!o.rows.length || o.rows[0].status !== 'paid') return false;
+  await pool.query(
+    `UPDATE tali_sessions SET status = 'paid', paid_at = COALESCE(paid_at, now()), updated_at = now() WHERE id = $1 AND status NOT IN ('paid','finished')`,
+    [s.id]
+  );
+  s.status = 'paid';
+  return true;
+}
+
+/** Called by the LiqPay callback when a book order is paid. */
+async function onBookPaid(ref) {
+  const r = await pool.query(`SELECT * FROM tali_sessions WHERE order_ref = $1`, [ref]);
+  const s = r.rows[0];
+  if (!s) return;
+  if (await markPaid(s)) startChapters(s);
+}
+
+function siteOriginOf(req) {
+  const origin = req.headers.origin;
+  return origin && (ALLOWED_ORIGINS.includes(origin) || PREVIEW_ORIGIN_RE.test(origin)) ? origin : webOrders.SITE_URL;
+}
+
+const bodygraphs = new Map(); // session id -> png buffer (small cache, cleared on restart)
 
 async function notifyCrisis(sessionId) {
   const to = process.env.WEB_ORDERS_EMAIL || process.env.WEB_CONTACT_EMAIL || 'hello@natalypopovych.com';
@@ -269,6 +393,10 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
     try {
       const s = await sessionByToken(req.query.t);
       if (!s) return res.status(404).json({ error: 'session_not_found' });
+      // Book FIRE: a paid order opens the book; missing chapters 2-5 start again (e.g. after a restart).
+      if (s.topic === 'fire' && (s.order_ref || isPaid(s))) {
+        if (await markPaid(s)) startChapters(s);
+      }
       return res.json(publicState(s));
     } catch (err) {
       console.error('[web/tali/state] failed:', err.message);
@@ -334,6 +462,94 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       return res.status(500).json({ error: 'server_error' });
     }
   });
+
+  // ---- POST /web/tali/checkout {t, email, consent} — pay for book FIRE (LiqPay) ----
+  router.post('/tali/checkout', async (req, res) => {
+    if (overLimit(`tali-checkout:${clientIp(req)}`, CHECKOUTS_PER_IP_PER_HOUR)) {
+      return res.status(429).json({ error: 'too_many_requests' });
+    }
+    const b = req.body || {};
+    if (b.website) return res.status(400).json({ error: 'bad_request' });
+    try {
+      const s = await sessionByToken(b.t);
+      if (!s || s.topic !== 'fire') return res.status(404).json({ error: 'session_not_found' });
+      if (isPaid(s)) return res.json({ paid: true });
+      if (!s.archetype || s.archetype.crisis) return res.status(400).json({ error: 'chapter1_first' });
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'bad_email' });
+      if (b.consent !== true) return res.status(400).json({ error: 'consent_required' });
+      if (!webOrders.keys()) return res.status(503).json({ error: 'payments_not_configured' });
+
+      const lang = s.lang;
+      const currency = lang === 'uk' ? 'UAH' : 'USD';
+      const amount = BOOK_PRICE[currency];
+      const site = siteOriginOf(req);
+      const bookUrl = `${site}${lang === 'en' ? '' : `/${lang}`}/book/?t=${encodeURIComponent(s.token)}`;
+      let ref = null;
+      for (let attempt = 0; attempt < 5 && !ref; attempt++) {
+        const r = await pool.query(
+          `INSERT INTO orders (order_ref, lang, topic, format, amount, currency, client_name, email, reading_lang,
+                               details, consent_text, policy_version)
+           VALUES ($1, $2, 'fire', 'book', $3, $4, $5, $6, $2, $7, $8, $9)
+           ON CONFLICT (order_ref) DO NOTHING RETURNING order_ref`,
+          [webOrders.newRef(), lang, amount, currency, s.name || email.split('@')[0], email,
+            JSON.stringify({ bookUrl, taliSession: s.id }), webOrders.CONSENT_TEXTS[lang], webOrders.POLICY_VERSION]
+        );
+        if (r.rows.length) ref = r.rows[0].order_ref;
+      }
+      if (!ref) throw new Error('could not create a unique order number');
+      await pool.query(`UPDATE tali_sessions SET order_ref = $2, email = $3, updated_at = now() WHERE id = $1`, [s.id, ref, email]);
+      const checkout = webOrders.checkoutFields({ lang, topic: 'fire', format: 'book', amount, currency, resultUrl: bookUrl }, ref, site);
+      return res.json({ orderRef: ref, amount, currency, checkout });
+    } catch (err) {
+      console.error('[web/tali/checkout] failed:', err.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  // ---- POST /web/tali/chapter {t, chapter, answers?} — chapter 6 with the reader's answers, or a retry ----
+  router.post('/tali/chapter', async (req, res) => {
+    const b = req.body || {};
+    try {
+      const s = await sessionByToken(b.t);
+      if (!s || s.topic !== 'fire') return res.status(404).json({ error: 'session_not_found' });
+      if (!(await markPaid(s))) return res.status(402).json({ error: 'not_paid' });
+      const n = Number(b.chapter);
+      if (![2, 3, 4, 5, 6].includes(n)) return res.status(400).json({ error: 'bad_chapter' });
+      const sections = s.sections || {};
+      if (n === 6 && ![2, 3, 4, 5].every((k) => sections[k])) return res.status(400).json({ error: 'chapters_not_ready' });
+      const key = `${s.id}:${n}`;
+      if (!sections[n] && !chapterJobs.has(key)) {
+        // A reader may ask again after a failure: one more try each time, but never endless.
+        if ((chapterFailures.get(key) || 0) >= MAX_CHAPTER_TRIES + 2) return res.status(429).json({ error: 'too_many_tries' });
+        generateChapter(s.id, n, n === 6 ? cleanAnswer(b.answers, 4000) : '');
+      }
+      return res.json(publicState(s));
+    } catch (err) {
+      console.error('[web/tali/chapter] failed:', err.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  // ---- GET /web/tali/bodygraph?t= — the reader's bodygraph for chapter 6 (paid book only) ----
+  router.get('/tali/bodygraph', async (req, res) => {
+    try {
+      const s = await sessionByToken(req.query.t);
+      if (!s || s.topic !== 'fire' || !isPaid(s)) return res.status(404).json({ error: 'not_found' });
+      let png = bodygraphs.get(s.id);
+      if (!png) {
+        png = await callBodygraph(s.thd_data, { theme: 'site' });
+        if (bodygraphs.size > 200) bodygraphs.clear();
+        bodygraphs.set(s.id, png);
+      }
+      res.set('Content-Type', 'image/png');
+      res.set('Cache-Control', 'private, max-age=86400');
+      return res.send(png);
+    } catch (err) {
+      console.error('[web/tali/bodygraph] failed:', err.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
 }
 
-module.exports = { register, _test: { publicState, cleanAnswer, cleanName, cleanGender } };
+module.exports = { register, onBookPaid, _test: { publicState, cleanAnswer, cleanName, cleanGender } };

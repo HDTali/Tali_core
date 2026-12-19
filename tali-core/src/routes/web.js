@@ -572,6 +572,10 @@ router.post('/liqpay/callback', express.urlencoded({ extended: false, limit: '64
         webReading.sendEmail({ to: webOrders.ORDERS_NOTIFY_EMAIL, ...toNataly }).catch((err) => console.error('[web/liqpay] Nataly letter failed:', ref, err.message));
       }
     }
+    // Book FIRE (19.12.2026): the paid book starts writing chapters 2-5 at once.
+    if (row.status === 'paid' && row.topic === 'fire') {
+      require('../webTali').onBookPaid(ref).catch((err) => console.error('[web/liqpay] book start failed:', ref, err.message));
+    }
     return res.status(200).send('ok');
   } catch (err) {
     console.error('[web/liqpay] callback failed:', err);
