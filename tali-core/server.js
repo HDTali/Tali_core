@@ -24,6 +24,7 @@ app.use('/entitlements', entitlementsRoutes);
 app.use('/webhooks/wayforpay', wayforpayRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/web', webRoutes);
+app.use('/bot', require('./src/botBroadcast')); // @tali_hd_bot after n8n: broadcast + redirect to the site (19.12.2026)
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`tali-core-identity-billing listening on ${PORT}`));

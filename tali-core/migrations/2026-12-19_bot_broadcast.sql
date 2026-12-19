@@ -1,0 +1,3 @@
+create table if not exists bot_subscribers (telegram_id bigint primary key, lang text, is_tester boolean not null default false, source text not null default 'bot', subscribed_at timestamptz not null default now(), unsubscribed_at timestamptz, blocked_at timestamptz, last_seen_at timestamptz);
+
+create table if not exists bot_broadcasts (id bigserial primary key, created_at timestamptz not null default now(), text_ru text, text_ua text, from_chat_id bigint, message_ids bigint[], media_group_id text, status text not null default 'running', total integer not null default 0, sent integer not null default 0, blocked integer not null default 0, failed integer not null default 0, finished_at timestamptz);
