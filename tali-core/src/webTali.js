@@ -171,7 +171,7 @@ function previousChapters(chartId) {
   return parts.join('\n\n');
 }
 
-async function makePreview(chartId, chapter, lang, intake) {
+async function makePreview(chartId, chapter, lang, intake, readerAnswers = '') {
   const id = `${chartId}:${chapter}`;
   previews.set(id, { pending: true, at: Date.now() });
   try {
@@ -179,7 +179,7 @@ async function makePreview(chartId, chapter, lang, intake) {
     if (!r.rows.length) throw new Error('chart_not_found');
     // Chapter 6 gathers the conclusions of chapters 1-5 written for this chart (if they are in memory).
     const previous = chapter === 6 ? previousChapters(chartId) : '';
-    const req = program.chapterRequest({ lang, name: intake.name, thdData: r.rows[0].thd_data, intake, chapter, previous });
+    const req = program.chapterRequest({ lang, name: intake.name, thdData: r.rows[0].thd_data, intake, chapter, previous, readerAnswers });
     const { text } = await claude.ask({ ...req, maxTokens: 20000, model: CHAPTER_MODEL, effort: 'high', label: `fire-ch${chapter}-preview` });
     previews.set(id, { pending: false, chapter: program.parseChapter(text, chapter), at: Date.now() });
   } catch (err) {
@@ -202,7 +202,9 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       name: cleanAnswer(b.name, 40), gender: cleanGender(b.gender),
       occupation: cleanAnswer(b.occupation, 80), sphere: cleanAnswer(b.sphere, 200),
     };
-    makePreview(chartId, chapter, cleanLang(b.lang), intake);
+    // Chapter 6 may get the reader's answers to the questions of chapters 1-5 (optional).
+    const readerAnswers = chapter === 6 ? String(b.answers || '').slice(0, 4000) : '';
+    makePreview(chartId, chapter, cleanLang(b.lang), intake, readerAnswers);
     return res.json({ pending: true });
   });
   router.get('/tali/preview', (req, res) => {

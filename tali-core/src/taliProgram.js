@@ -251,7 +251,7 @@ function parseArchetype(text) {
 // ---- Book FIRE chapters: 1 is the gift, 2 (17.12.2026) is in preview for Natalia ----
 const CHAPTER_TITLES = { 1: 'главу 1 «Моя природная роль»', 2: 'главу 2 «Мои природные способности и суперсилы»', 3: 'главу 3 «Где я теряю свой потенциал»', 4: 'главу 4 «Мой способ реализации и заработка»', 5: 'главу 5 «Мои условия для раскрытия потенциала»', 6: 'главу 6 «Моя персональная карта реализации»' };
 
-function chapterRequest({ lang, name, thdData, intake, chapter = 1, previous = '' }) {
+function chapterRequest({ lang, name, thdData, intake, chapter = 1, previous = '', readerAnswers = '' }) {
   const topic = 'fire';
   const n = [1, 2, 3, 4, 5, 6].includes(chapter) ? chapter : 1;
   const isReflector = ((thdData && thdData.chart && thdData.chart.type) || '') === 'Reflector';
@@ -262,7 +262,7 @@ function chapterRequest({ lang, name, thdData, intake, chapter = 1, previous = '
     messages: [
       {
         role: 'user',
-        content: `${dataBlock({ lang, name, thdData, intake })}${n === 6 && previous ? `\n\n<previous_chapters>\n${String(previous).replace(/[<>]/g, '')}\n</previous_chapters>` : ''}\n\nНапиши ${CHAPTER_TITLES[n]} по правилам. Верни только JSON.`,
+        content: `${dataBlock({ lang, name, thdData, intake })}${n === 6 && previous ? `\n\n<previous_chapters>\n${String(previous).replace(/[<>]/g, '')}\n</previous_chapters>` : ''}${n === 6 && readerAnswers ? `\n\n<reader_answers>\n${String(readerAnswers).replace(/[<>]/g, '').slice(0, 4000)}\n</reader_answers>` : ''}\n\nНапиши ${CHAPTER_TITLES[n]} по правилам. Верни только JSON.`,
       },
     ],
   };
@@ -290,7 +290,13 @@ function parseChapter(text, chapter = 1) {
     question: str(a.question, 900),
     next: str(a.next, 700),
   };
-  if (!out.intro || out.sections.length < (chapter === 1 ? 2 : 1) || !out.discovery) throw new Error('chapter: JSON is missing fields');
+  // Chapter 6 (19.12.2026): the short "first element" text comes after the farewell;
+  // the discovery is written only when the reader's answers were passed.
+  if (a.element && typeof a.element === 'object') {
+    const el = { title: str(a.element.title, 120), text: str(a.element.text, 1200) };
+    if (el.title && el.text) out.element = el;
+  }
+  if (!out.intro || out.sections.length < (chapter === 1 ? 2 : 1) || (!out.discovery && chapter !== 6)) throw new Error('chapter: JSON is missing fields');
   return out;
 }
 
