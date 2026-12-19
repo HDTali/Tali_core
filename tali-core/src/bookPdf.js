@@ -190,7 +190,11 @@ function renderBookPdf({ lang = 'ru', name = '', chapters, bodygraphPng = null, 
           } catch {}
           doc.moveDown(0.5);
         }
-        ensure(70);
+        // The observation diary is a page of its own in the book.
+        if (/Дневник наблюдения|Щоденник спостереження|Observation diary/i.test(s.title)) {
+          doc.addPage();
+          doc.y = 80;
+        } else ensure(70);
         doc.moveDown(0.4);
         doc.font('serif-bold').fontSize(19).fillColor(C.navy).text(s.title, L, doc.y, { width: CW });
         doc.moveDown(0.35);
