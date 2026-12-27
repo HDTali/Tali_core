@@ -3,8 +3,8 @@
 // its subscribers. New and separate from routes/webhook.js (the unfinished
 // Telegram Tali), which is left untouched.
 //
-//   POST /bot/telegram  — webhook of the real bot: replies "Tali is moving to
-//                         the site", /stop unsubscribes, /start subscribes again,
+//   POST /bot/telegram  — webhook of the real bot: replies with the personality
+//                         books and a link to the site, /stop unsubscribes, /start subscribes again,
 //                         /myid tells a person their Telegram ID.
 //                         For Nataly (ADMIN_TELEGRAM_ID): "post" → any message
 //                         (text, photo, video, album…) → preview → "send to all".
@@ -25,6 +25,7 @@ router.use(express.urlencoded({ extended: false, limit: '64kb' }));
 const MAX_TEXT = 3500; // Telegram's cap is 4096; leave room for the /stop line
 const SEND_DELAY_MS = 60; // ~16 messages a second, under Telegram's ~30/s limit
 const PERSONAL_URL = 'https://t.me/Natalia_Popovych';
+const YOUTUBE_URL = 'https://www.youtube.com/@NewEraHuman';
 
 function token() {
   return process.env.TELEGRAM_BOT_TOKEN;
@@ -68,14 +69,31 @@ function langOf(code) {
   return c === 'uk' || c === 'ua' ? 'ua' : 'ru';
 }
 
+// The promo line disappears by itself when the code ends (same date as in webTali.js).
+function promoLine(text) {
+  const until = Date.parse(process.env.WEB_BOOK_PROMO_UNTIL || '2026-12-31T21:59:59Z');
+  return Date.now() <= until ? text + '\n\n' : '';
+}
+
+// 27.12.2026 (Nataly): Tali writes the personality books on the site now.
 const REPLY = {
   ru: (url) =>
-    'Привет! 🕊\n\nТали сейчас переезжает на сайт Натали: ' + url + '\n\n' +
-    'Здесь, в Telegram, Натали будет присылать новости, в том числе когда Тали откроется на сайте.\n\n' +
+    'Привет! Я Тали 🕊\n\n' +
+    'Теперь я пишу книги личности: по твоей карте Дизайна Человека и методике Натали Попович.\n\n' +
+    'Первая книга «Мой путь реализации» о твоей природной роли, суперсилах и твоём способе зарабатывать. Первая глава в подарок.\n\n' +
+    'Начать свою книгу: ' + url + '/books/?book=fire\n\n' +
+    promoLine('Промокод ТАЛИ: вся книга за $9.9 вместо $19, до 31 декабря.') +
+    'Здесь, в Telegram, Натали присылает новости.\n' +
+    'YouTube-канал Натали: ' + YOUTUBE_URL + '\n' +
     'Написать Натали лично: ' + PERSONAL_URL,
   ua: (url) =>
-    'Привіт! 🕊\n\nТалі зараз переїжджає на сайт Наталі: ' + url + '\n\n' +
-    'Тут, у Telegram, Наталі надсилатиме новини, зокрема коли Талі відкриється на сайті.\n\n' +
+    'Привіт! Я Талі 🕊\n\n' +
+    'Тепер я пишу книги особистості: за твоєю картою Дизайну Людини та методикою Наталі Попович.\n\n' +
+    'Перша книга «Мій шлях реалізації» про твою природну роль, суперсили і твій спосіб заробляти. Перший розділ у подарунок.\n\n' +
+    'Почати свою книгу: ' + url + '/books/?book=fire\n\n' +
+    promoLine('Промокод TALI: уся книга за 455 ₴ ($9.9) замість 870 ₴ ($19), до 31 грудня.') +
+    'Тут, у Telegram, Наталі надсилає новини.\n' +
+    'YouTube-канал Наталі: ' + YOUTUBE_URL + '\n' +
     'Написати Наталі особисто: ' + PERSONAL_URL,
 };
 
