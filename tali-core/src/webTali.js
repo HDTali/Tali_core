@@ -275,6 +275,10 @@ function chapterLetter(lang, name, bookUrl) {
       why: 'You receive this email because someone asked on natalypopovych.com to send the chapter to this address.',
     },
   }[lang];
+  // Where to follow Nataly: YouTube for everyone, Instagram and the Telegram channel for RU/UA.
+  const socials = [['YouTube', webOrders.YOUTUBE_URL]];
+  if (lang !== 'en') socials.push(['Instagram', webOrders.INSTAGRAM_URL], ['Telegram', webOrders.TELEGRAM_CHANNEL_URL]);
+  const follow = { ru: 'Мои соцсети', uk: 'Мої соцмережі', en: 'Follow me' }[lang];
   return {
     subject: L.subject,
     paragraphs: [
@@ -283,9 +287,10 @@ function chapterLetter(lang, name, bookUrl) {
       `${L.link}<br><a href="${escHtml(bookUrl)}" style="color:#765B37">${L.open}</a>`,
       L.keep,
       L.bye.join('<br>'),
+      `<span style="font-size:14px;color:#5C567F">${follow}: ${socials.map(([n, u]) => `<a href="${u}" style="color:#765B37">${n}</a>`).join(' · ')}</span>`,
       `<span style="font-size:12px;color:#5C567F">${L.why}</span>`,
     ],
-    text: [L.hi, ...L.lines, `${L.link}\n${bookUrl}`, L.keep, L.bye.join('\n'), L.why].join('\n\n'),
+    text: [L.hi, ...L.lines, `${L.link}\n${bookUrl}`, L.keep, L.bye.join('\n'), `${follow}:\n${socials.map(([n, u]) => `${n}: ${u}`).join('\n')}`, L.why].join('\n\n'),
   };
 }
 
