@@ -570,7 +570,9 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       if (!webOrders.paymentsReady()) return res.status(503).json({ error: 'payments_not_configured' });
 
       const lang = s.lang;
-      const currency = webOrders.currencyFor(lang); // UAH everywhere with WayForPay
+      // The currency follows the page the person pays on; the book keeps its own language.
+      const pageLang = LANGS.includes(b.pageLang) ? b.pageLang : lang;
+      const currency = webOrders.currencyFor(pageLang); // UAH everywhere with WayForPay
       if (b.promo && !promoOk(b.promo)) return res.status(400).json({ error: 'bad_promo' });
       const amount = (b.promo ? PROMO_PRICE : bookPrice())[currency];
       const site = siteOriginOf(req);
