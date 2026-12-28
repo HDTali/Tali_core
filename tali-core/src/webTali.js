@@ -21,6 +21,7 @@ const claude = require('./claudeClient');
 const webOrders = require('./webOrders');
 const { callBodygraph } = require('./chartCalc');
 const bookPdf = require('./bookPdf');
+const { bookPrice, saleOn, SALE_PRICE } = require('./bookPrice');
 const CHAPTER_MODEL = 'claude-opus-5-5';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -98,7 +99,6 @@ function publicState(s) {
 // for it (with the reader's answers). Chapters live in tali_sessions.sections
 // as {"2": chapter, ...}: no change to the database.
 // ===========================================================================
-const BOOK_PRICE = { USD: 19, UAH: 870 }; // change together with the site (lib/content/book.ts)
 const CHECKOUTS_PER_IP_PER_HOUR = Number(process.env.WEB_BOOK_CHECKOUTS_PER_IP_PER_HOUR || 10);
 const MAX_CHAPTER_TRIES = 3;
 const chapterJobs = new Set(); // `${sessionId}:${n}` being written now
@@ -124,7 +124,7 @@ function bookState(s) {
   }
   return {
     paid,
-    price: BOOK_PRICE,
+    price: bookPrice(),
     chapters: paid ? sections : {},
     writing: paid ? writing : [],
     failed: paid ? failed : [],
@@ -213,12 +213,13 @@ function siteOriginOf(req) {
 
 // Promo for readers of the old Tali bot (19.12.2026): the first book for $9.9 until 31.12.2026
 // (Kyiv time). The word can be changed in Render: WEB_BOOK_PROMO_CODE (several, comma separated).
-const PROMO_PRICE = { USD: 9.9, UAH: 455 };
+// While the sale for everyone is on (bookPrice.js) the word keeps working and gives the same price.
+const PROMO_PRICE = SALE_PRICE;
 const PROMO_UNTIL = Date.parse(process.env.WEB_BOOK_PROMO_UNTIL || '2026-12-31T21:59:59Z');
 const PROMO_CODES = (process.env.WEB_BOOK_PROMO_CODE || 'TALI,ТАЛИ').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
 function promoOk(code) {
   const c = String(code || '').trim().toUpperCase();
-  return !!c && Date.now() <= PROMO_UNTIL && PROMO_CODES.includes(c);
+  return !!c && (Date.now() <= PROMO_UNTIL || saleOn()) && PROMO_CODES.includes(c);
 }
 
 // ---- Chapter 1 by email (28.12.2026) ----
@@ -571,7 +572,7 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       const lang = s.lang;
       const currency = lang === 'uk' ? 'UAH' : 'USD';
       if (b.promo && !promoOk(b.promo)) return res.status(400).json({ error: 'bad_promo' });
-      const amount = (b.promo ? PROMO_PRICE : BOOK_PRICE)[currency];
+      const amount = (b.promo ? PROMO_PRICE : bookPrice())[currency];
       const site = siteOriginOf(req);
       const bookUrl = `${site}${lang === 'en' ? '' : `/${lang}`}/book/?t=${encodeURIComponent(s.token)}`;
       let ref = null;
@@ -658,6 +659,12 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       console.error('[web/tali/chapter] failed:', err.message);
       return res.status(500).json({ error: 'server_error' });
     }
+  });
+
+  // ---- GET /web/tali/price — what the whole book costs right now ----
+  router.get('/tali/price', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    return res.json({ price: bookPrice() });
   });
 
   // ---- POST /web/tali/promo {code} — is the promo code valid? -> {ok, price} ----
