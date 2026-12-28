@@ -40,7 +40,10 @@ router.use((req, res, next) => {
     res.set('Access-Control-Max-Age', '600');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(allowed ? 204 : 403);
-  if (origin && !allowed) return res.status(403).json({ error: 'origin_not_allowed' });
+  // The person's browser comes back from WayForPay with WayForPay's own origin: let that one page
+  // through. It only redirects to our site (see /wayforpay/return below).
+  const comingBack = req.path === '/wayforpay/return';
+  if (origin && !allowed && !comingBack) return res.status(403).json({ error: 'origin_not_allowed' });
   next();
 });
 

@@ -78,6 +78,16 @@ const message = (ref, over = {}) => {
     assert.strictEqual(res.status, 303);
     assert.strictEqual(res.headers.get('location'), `https://natalypopovych.com${lang === 'en' ? '' : `/${lang}`}/order/thanks/?o=${r.orderRef}`);
   }
+  // A real browser comes back from the payment page with that page's origin (or "null").
+  const returnPath = new URL(made.uk.checkout.fields.returnUrl);
+  for (const origin of ['https://secure.wayforpay.com', 'null']) {
+    const h = { 'content-type': 'application/x-www-form-urlencoded', origin };
+    const res = await fetch(base + returnPath.pathname + returnPath.search, { method: 'POST', redirect: 'manual', headers: h, body: 'a=b' });
+    assert.strictEqual(res.status, 303, `return with origin ${origin}`);
+    assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
+    const other = await fetch(base + '/web/order', { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}' });
+    assert.strictEqual(other.status, 403, `other routes stay closed for ${origin}`);
+  }
   const foreign = await post('/web/wayforpay/return?to=https%3A%2F%2Fevil.example%2F', '');
   assert.strictEqual(foreign.headers.get('location'), 'https://natalypopovych.com');
 
