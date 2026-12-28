@@ -1,4 +1,6 @@
 // Paid readings from the website, paid through LiqPay. Added 11.11.2026.
+// Since 28.12.2026 WayForPay takes over as soon as its keys are set (src/webWayforpay.js);
+// it charges in UAH in every language. The liqpay_* columns hold the payment data of either one.
 //
 // Flow: site form -> POST /web/order (checks, saves the order, signs the LiqPay
 // payment) -> the visitor pays on LiqPay's own page -> LiqPay calls
@@ -12,6 +14,7 @@
 // Test mode is ON unless LIQPAY_LIVE=1 is set (LiqPay "sandbox": no real money).
 
 const crypto = require('crypto');
+const wayforpay = require('./webWayforpay');
 
 const SITE_URL = process.env.WEB_SITE_URL || 'https://natalypopovych.com';
 const CORE_URL = (process.env.WEB_CORE_URL || 'https://tali-core-identity-billing.onrender.com').replace(/\/$/, '');
@@ -44,7 +47,7 @@ const PRICES = {
 };
 
 function currencyFor(lang) {
-  return lang === 'uk' ? 'UAH' : 'USD';
+  return lang === 'uk' || wayforpay.enabled() ? 'UAH' : 'USD';
 }
 
 function priceFor(topic, format, currency) {
@@ -168,22 +171,32 @@ function sign(data, privateKey) {
   return crypto.createHash('sha1').update(privateKey + data + privateKey).digest('base64');
 }
 
+/** Can the site take payments at all (WayForPay or LiqPay)? */
+function paymentsReady() {
+  return wayforpay.enabled() || !!keys();
+}
+
 /** The two fields LiqPay's checkout page needs: data (base64 JSON) and signature. */
 function checkoutFields(order, ref, siteOrigin) {
+  const description = `${NAMES.topic[order.lang][order.topic]} · ${NAMES.format[order.lang][order.format]} · ${ref}`;
+  const prefix = order.lang === 'en' ? '' : `/${order.lang}`;
+  // A book order goes back to the book itself (19.12.2026).
+  const backUrl = order.resultUrl || `${siteOrigin}${prefix}/order/thanks/?o=${encodeURIComponent(ref)}`;
+  if (wayforpay.enabled()) {
+    return wayforpay.checkoutFields({ amount: order.amount, currency: order.currency, lang: order.lang, productName: description, ref, backUrl });
+  }
   const k = keys();
   if (!k) return null;
-  const prefix = order.lang === 'en' ? '' : `/${order.lang}`;
   const params = {
     version: 3,
     public_key: k.publicKey,
     action: 'pay',
     amount: order.amount,
     currency: order.currency,
-    description: `${NAMES.topic[order.lang][order.topic]} · ${NAMES.format[order.lang][order.format]} · ${ref}`,
+    description,
     order_id: ref,
     language: order.lang === 'uk' ? 'uk' : 'en',
-    // A book order goes back to the book itself (19.12.2026).
-    result_url: order.resultUrl || `${siteOrigin}${prefix}/order/thanks/?o=${encodeURIComponent(ref)}`,
+    result_url: backUrl,
     server_url: `${CORE_URL}/web/liqpay/callback`,
   };
   if (!isLive()) params.sandbox = 1;
@@ -366,6 +379,8 @@ module.exports = {
   TELEGRAM_CHANNEL_URL,
   validateOrder,
   checkoutFields,
+  paymentsReady,
+  currencyFor,
   readCallback,
   statusFrom,
   newRef,

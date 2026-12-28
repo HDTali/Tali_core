@@ -462,6 +462,7 @@ router.post('/waitlist', async (req, res) => {
 // Paid readings through LiqPay (11.11.2026). See src/webOrders.js.
 // ===========================================================================
 const webOrders = require('../webOrders');
+const wayforpay = require('../webWayforpay');
 
 const ORDERS_PER_IP_PER_HOUR = Number(process.env.WEB_ORDERS_PER_IP_PER_HOUR || 10);
 const REF_RE = /^NP-\d{8}-[A-Z2-9]{4}$/;
@@ -474,7 +475,7 @@ router.post('/order', async (req, res) => {
   }
   const b = req.body || {};
   if (b.website) return res.status(400).json({ error: 'bad_order' }); // bot trap
-  if (!webOrders.keys()) return res.status(503).json({ error: 'payments_not_configured' });
+  if (!webOrders.paymentsReady()) return res.status(503).json({ error: 'payments_not_configured' });
 
   const checked = webOrders.validateOrder(b, cleanEmail);
   if (checked.error) return res.status(400).json({ error: checked.error });
@@ -522,67 +523,107 @@ router.get('/order-status', async (req, res) => {
   }
 });
 
+/** One payment message, from LiqPay or WayForPay, already checked by its signature. */
+async function applyPayment(ref, { status, next, amount, currency, paymentId, data }) {
+  const found = await pool.query('SELECT * FROM orders WHERE order_ref = $1', [ref]);
+  if (!found.rows.length) {
+    console.warn('[web/payment] unknown order', ref);
+    return;
+  }
+  const order = found.rows[0];
+  // A late "declined" about an earlier attempt must not undo a payment that went through.
+  if (next === 'failed' && order.status === 'paid') next = null;
+  // A payment counts only if the sum and currency are exactly what we asked for.
+  if (next === 'paid' && (Number(amount) !== Number(order.amount) || currency !== order.currency)) {
+    console.error('[web/payment] amount mismatch', ref, amount, currency);
+    next = null;
+  }
+  const updated = await pool.query(
+    `UPDATE orders SET liqpay_status = $2, liqpay_payment_id = $3, liqpay_data = $4,
+            status = COALESCE($5, status),
+            paid_at = CASE WHEN $5 = 'paid' AND paid_at IS NULL THEN now() ELSE paid_at END
+     WHERE order_ref = $1 RETURNING *`,
+    [ref, String(status || ''), paymentId ? String(paymentId) : null, JSON.stringify(data), next]
+  );
+  const row = updated.rows[0];
+
+  // Payment stuck "in progress" (first message about it) or failed: tell Nataly so she can contact the person.
+  const notice = !next && !order.liqpay_status ? 'pending' : row.status === 'failed' && order.status !== 'failed' ? 'failed' : null;
+  if (notice) {
+    webReading
+      .sendEmail({ to: webOrders.ORDERS_NOTIFY_EMAIL, ...webOrders.natalyNotice(row, notice) })
+      .catch((err) => console.error('[web/payment] notice failed:', ref, err.message));
+  }
+
+  if (row.status === 'paid' && !row.emails_sent_at) {
+    // Claim the letters first, so a repeated callback never sends them twice.
+    const claim = await pool.query(
+      'UPDATE orders SET emails_sent_at = now() WHERE order_ref = $1 AND emails_sent_at IS NULL RETURNING order_ref',
+      [ref]
+    );
+    if (claim.rows.length) {
+      const toClient = webOrders.clientLetter(row);
+      const toNataly = webOrders.natalyLetter(row);
+      webReading.sendEmail({ to: row.email, ...toClient }).catch((err) => console.error('[web/payment] client letter failed:', ref, err.message));
+      webReading.sendEmail({ to: webOrders.ORDERS_NOTIFY_EMAIL, ...toNataly }).catch((err) => console.error('[web/payment] Nataly letter failed:', ref, err.message));
+    }
+  }
+  // Book FIRE (19.12.2026): the paid book starts writing chapters 2-5 at once.
+  if (row.status === 'paid' && row.topic === 'fire') {
+    require('../webTali').onBookPaid(ref).catch((err) => console.error('[web/payment] book start failed:', ref, err.message));
+  }
+}
+
 // ---- POST /web/liqpay/callback — LiqPay tells us about a payment (server to server). ----
 // Form fields: data (base64 JSON), signature. Nothing is trusted until the signature is checked.
 router.post('/liqpay/callback', express.urlencoded({ extended: false, limit: '64kb' }), async (req, res) => {
-  const payment = webOrders.readCallback(req.body && req.body.data, req.body && req.body.signature);
-  if (!payment) {
+  const p = webOrders.readCallback(req.body && req.body.data, req.body && req.body.signature);
+  if (!p) {
     console.warn('[web/liqpay] callback with a wrong signature ignored');
     return res.status(400).send('bad signature');
   }
-  const ref = String(payment.order_id || '');
   try {
-    const found = await pool.query('SELECT * FROM orders WHERE order_ref = $1', [ref]);
-    if (!found.rows.length) {
-      console.warn('[web/liqpay] unknown order', ref);
-      return res.status(200).send('ok');
-    }
-    const order = found.rows[0];
-    let next = webOrders.statusFrom(payment.status);
-    // A payment counts only if the sum and currency are exactly what we asked for.
-    if (next === 'paid' && (Number(payment.amount) !== Number(order.amount) || payment.currency !== order.currency)) {
-      console.error('[web/liqpay] amount mismatch', ref, payment.amount, payment.currency);
-      next = null;
-    }
-    const updated = await pool.query(
-      `UPDATE orders SET liqpay_status = $2, liqpay_payment_id = $3, liqpay_data = $4,
-              status = COALESCE($5, status),
-              paid_at = CASE WHEN $5 = 'paid' AND paid_at IS NULL THEN now() ELSE paid_at END
-       WHERE order_ref = $1 RETURNING *`,
-      [ref, String(payment.status || ''), payment.payment_id ? String(payment.payment_id) : null, JSON.stringify(payment), next]
-    );
-    const row = updated.rows[0];
-
-    // Payment stuck "in progress" (first message about it) or failed: tell Nataly so she can contact the person.
-    const notice = !next && !order.liqpay_status ? 'pending' : row.status === 'failed' && order.status !== 'failed' ? 'failed' : null;
-    if (notice) {
-      webReading
-        .sendEmail({ to: webOrders.ORDERS_NOTIFY_EMAIL, ...webOrders.natalyNotice(row, notice) })
-        .catch((err) => console.error('[web/liqpay] notice failed:', ref, err.message));
-    }
-
-    if (row.status === 'paid' && !row.emails_sent_at) {
-      // Claim the letters first, so a repeated callback never sends them twice.
-      const claim = await pool.query(
-        'UPDATE orders SET emails_sent_at = now() WHERE order_ref = $1 AND emails_sent_at IS NULL RETURNING order_ref',
-        [ref]
-      );
-      if (claim.rows.length) {
-        const toClient = webOrders.clientLetter(row);
-        const toNataly = webOrders.natalyLetter(row);
-        webReading.sendEmail({ to: row.email, ...toClient }).catch((err) => console.error('[web/liqpay] client letter failed:', ref, err.message));
-        webReading.sendEmail({ to: webOrders.ORDERS_NOTIFY_EMAIL, ...toNataly }).catch((err) => console.error('[web/liqpay] Nataly letter failed:', ref, err.message));
-      }
-    }
-    // Book FIRE (19.12.2026): the paid book starts writing chapters 2-5 at once.
-    if (row.status === 'paid' && row.topic === 'fire') {
-      require('../webTali').onBookPaid(ref).catch((err) => console.error('[web/liqpay] book start failed:', ref, err.message));
-    }
+    await applyPayment(String(p.order_id || ''), {
+      status: p.status, next: webOrders.statusFrom(p.status), amount: p.amount, currency: p.currency, paymentId: p.payment_id, data: p,
+    });
     return res.status(200).send('ok');
   } catch (err) {
     console.error('[web/liqpay] callback failed:', err);
     return res.status(500).send('error');
   }
+});
+
+// ---- POST /web/wayforpay/callback — the same from WayForPay (28.12.2026). Expects a signed answer. ----
+router.post('/wayforpay/callback', express.text({ type: () => true, limit: '64kb' }), async (req, res) => {
+  const p = wayforpay.readCallback(req.body);
+  if (!p) {
+    console.warn('[web/wayforpay] callback with a wrong signature ignored');
+    return res.status(400).json({ error: 'invalid signature' });
+  }
+  const ref = String(p.orderReference || '');
+  try {
+    await applyPayment(ref, {
+      status: p.transactionStatus, next: wayforpay.statusFrom(p.transactionStatus), amount: p.amount, currency: p.currency, paymentId: p.authCode, data: p,
+    });
+    return res.json(wayforpay.accept(ref));
+  } catch (err) {
+    console.error('[web/wayforpay] callback failed:', err);
+    return res.status(500).json({ error: 'processing failed' });
+  }
+});
+
+// ---- /web/wayforpay/return?to=<page of our site> — brings the person back after paying. ----
+// Leads only to our own site, and gives nothing away: the address was put there at checkout.
+// The payment itself is confirmed by the callback above.
+router.all('/wayforpay/return', (req, res) => {
+  let to = webOrders.SITE_URL;
+  try {
+    const u = new URL(String(req.query.to || ''));
+    if (ALLOWED_ORIGINS.includes(u.origin) || PREVIEW_ORIGIN_RE.test(u.origin) || u.origin === webOrders.SITE_URL) to = u.href;
+  } catch {
+    // no address: the home page
+  }
+  return res.redirect(303, to);
 });
 
 // ---- POST /web/request: a request to work together (25.11.2026) ----

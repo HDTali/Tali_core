@@ -567,10 +567,10 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
       const email = String(b.email || '').trim().toLowerCase();
       if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'bad_email' });
       if (b.consent !== true) return res.status(400).json({ error: 'consent_required' });
-      if (!webOrders.keys()) return res.status(503).json({ error: 'payments_not_configured' });
+      if (!webOrders.paymentsReady()) return res.status(503).json({ error: 'payments_not_configured' });
 
       const lang = s.lang;
-      const currency = lang === 'uk' ? 'UAH' : 'USD';
+      const currency = webOrders.currencyFor(lang); // UAH everywhere with WayForPay
       if (b.promo && !promoOk(b.promo)) return res.status(400).json({ error: 'bad_promo' });
       const amount = (b.promo ? PROMO_PRICE : bookPrice())[currency];
       const site = siteOriginOf(req);
