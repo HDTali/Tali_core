@@ -29,7 +29,7 @@ const YOUTUBE_URL = 'https://www.youtube.com/@NewEraHuman';
 const WHATSAPP_URL = process.env.WEB_WHATSAPP_URL || '';
 // Nataly's Google Calendar booking page (one 90-minute schedule for every live session).
 const BOOKING_URL = process.env.WEB_BOOKING_URL || 'https://calendar.app.google/N3zHauoGkG7ZuoSM7';
-const POLICY_VERSION = '2026-11-11';
+const POLICY_VERSION = '2026-12-28';
 
 const TOPICS = ['work', 'energy', 'self', 'relationships', 'couple', 'child', 'family'];
 const FORMATS = ['pdf', 'audio', 'video'];
