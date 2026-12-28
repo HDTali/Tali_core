@@ -8,6 +8,8 @@
 //   POST /web/tali/intake  {t, name, work_now, problem, goal} -> archetype is made in the background
 //                          fire: {t, name, gender, occupation, sphere} -> chapter 1 in the archetype field
 //
+//   POST /web/tali/chapter-email {t, email, news} -> chapter 1 of book FIRE as a PDF by email (28.12.2026)
+//
 // Paid part (save, checkout, sections, coach) comes in the next stages.
 
 const crypto = require('crypto');
@@ -25,6 +27,8 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const LANGS = ['en', 'uk', 'ru'];
 const STARTS_PER_IP_PER_HOUR = Number(process.env.WEB_TALI_STARTS_PER_IP_PER_HOUR || 20);
 const INTAKES_PER_IP_PER_HOUR = Number(process.env.WEB_TALI_INTAKES_PER_IP_PER_HOUR || 10);
+const CHAPTER_MAILS_PER_IP_PER_HOUR = Number(process.env.WEB_MAIL_FORMS_PER_IP_PER_HOUR || 6);
+const CHAPTER_MAILS_PER_BOOK_PER_HOUR = 3;
 const MAX_ARCHETYPE_TRIES = 3; // per session, counting failures
 
 const generating = new Set(); // session ids being worked on right now
@@ -215,6 +219,74 @@ const PROMO_CODES = (process.env.WEB_BOOK_PROMO_CODE || 'TALI,ТАЛИ').split('
 function promoOk(code) {
   const c = String(code || '').trim().toUpperCase();
   return !!c && Date.now() <= PROMO_UNTIL && PROMO_CODES.includes(c);
+}
+
+// ---- Chapter 1 by email (28.12.2026) ----
+// The site shows these sentences next to the form (lib/content/bookReader.ts, mailConsent + mailNews).
+// If you change one there, change it here too and bump the version.
+const MAIL_CONSENT_VERSION = '2026-12-28';
+const MAIL_CONSENTS = {
+  ru: {
+    chapter: 'Нажимая кнопку, ты соглашаешься с Политикой конфиденциальности.',
+    news: 'Хочу получать письма от Натали: новости, новые книги и скидки. Отписаться можно в любой момент.',
+  },
+  uk: {
+    chapter: 'Натискаючи кнопку, ти погоджуєшся з Політикою конфіденційності.',
+    news: 'Хочу отримувати листи від Наталі: новини, нові книги та знижки. Відписатися можна будь-коли.',
+  },
+  en: {
+    chapter: 'By pressing the button you agree to the Privacy Policy.',
+    news: 'I want to get letters from Nataly: news, new books and discounts. I can unsubscribe at any time.',
+  },
+};
+
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function chapterLetter(lang, name, bookUrl) {
+  const L = {
+    ru: {
+      subject: 'Глава 1 твоей книги «Мой путь реализации»',
+      hi: name ? `Привет, ${name}!` : 'Привет!',
+      lines: ['Это Тали. Первая глава твоей книги «Мой путь реализации» во вложении, она остаётся твоей.', 'Читай без спешки и замечай, что откликается.'],
+      link: 'Твоя книга на сайте, к ней можно вернуться в любой момент:',
+      open: 'Открыть мою книгу',
+      keep: 'Ссылка личная: по ней открывается именно твоя книга.',
+      bye: ['С теплом,', 'Тали и Натали Попович'],
+      why: 'Ты получаешь это письмо, потому что на сайте natalypopovych.com попросили прислать главу на этот адрес.',
+    },
+    uk: {
+      subject: 'Розділ 1 твоєї книги «Мій шлях реалізації»',
+      hi: name ? `Привіт, ${name}!` : 'Привіт!',
+      lines: ['Це Талі. Перший розділ твоєї книги «Мій шлях реалізації» у вкладенні, він залишається твоїм.', 'Читай без поспіху й помічай, що відгукується.'],
+      link: 'Твоя книга на сайті, до неї можна повернутися будь-коли:',
+      open: 'Відкрити мою книгу',
+      keep: 'Посилання особисте: за ним відкривається саме твоя книга.',
+      bye: ['З теплом,', 'Талі й Наталі Попович'],
+      why: 'Ти отримуєш цей лист, бо на сайті natalypopovych.com попросили надіслати розділ на цю адресу.',
+    },
+    en: {
+      subject: 'Chapter 1 of your book "My path of realization"',
+      hi: name ? `Hi ${name},` : 'Hello,',
+      lines: ['This is Tali. The first chapter of your book "My path of realization" is attached, and it stays yours.', 'Read it without hurry and notice what resonates.'],
+      link: 'Your book on the site, you can come back to it at any time:',
+      open: 'Open my book',
+      keep: 'The link is personal: it opens your own book.',
+      bye: ['With warmth,', 'Tali and Nataly Popovych'],
+      why: 'You receive this email because someone asked on natalypopovych.com to send the chapter to this address.',
+    },
+  }[lang];
+  return {
+    subject: L.subject,
+    paragraphs: [
+      escHtml(L.hi),
+      ...L.lines.map(escHtml),
+      `${L.link}<br><a href="${escHtml(bookUrl)}" style="color:#765B37">${L.open}</a>`,
+      L.keep,
+      L.bye.join('<br>'),
+      `<span style="font-size:12px;color:#5C567F">${L.why}</span>`,
+    ],
+    text: [L.hi, ...L.lines, `${L.link}\n${bookUrl}`, L.keep, L.bye.join('\n'), L.why].join('\n\n'),
+  };
 }
 
 const bodygraphs = new Map(); // session id -> png buffer (small cache, cleared on restart)
@@ -519,6 +591,46 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
     }
   });
 
+  // ---- POST /web/tali/chapter-email {t, email, news?, website?: ''} — chapter 1 as a PDF by email ----
+  router.post('/tali/chapter-email', async (req, res) => {
+    if (overLimit(`mail:${clientIp(req)}`, CHAPTER_MAILS_PER_IP_PER_HOUR)) {
+      return res.status(429).json({ error: 'too_many_requests' });
+    }
+    const b = req.body || {};
+    if (b.website) return res.json({ ok: true }); // hidden field filled in: a bot, quietly ignored
+    const email = String(b.email || '').trim().toLowerCase();
+    if (email.length > 254 || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'bad_email' });
+    try {
+      const s = await sessionByToken(b.t);
+      if (!s || s.topic !== 'fire') return res.status(404).json({ error: 'session_not_found' });
+      if (!s.archetype || s.archetype.crisis) return res.status(400).json({ error: 'chapter1_first' });
+      // One book can't be used to write to many strangers.
+      if (overLimit(`tali-mail:${s.id}`, CHAPTER_MAILS_PER_BOOK_PER_HOUR)) return res.status(429).json({ error: 'too_many_requests' });
+
+      const lang = cleanLang(s.lang);
+      const save = (purpose, text) => pool.query(
+        'INSERT INTO consents (email, purpose, policy_version, consent_text) VALUES ($1, $2, $3, $4)',
+        [email, purpose, MAIL_CONSENT_VERSION, text]
+      );
+      await save('reading_pdf', MAIL_CONSENTS[lang].chapter);
+      if (b.news === true) await save('news', MAIL_CONSENTS[lang].news);
+
+      const pdf = await bookPdf.renderBookPdf({ lang, name: s.name || '', chapters: { 1: s.archetype } });
+      const bookUrl = `${siteOriginOf(req)}${lang === 'en' ? '' : `/${lang}`}/book/?t=${encodeURIComponent(s.token)}`;
+      await webReading.sendEmail({
+        to: email,
+        ...chapterLetter(lang, s.name, bookUrl),
+        attachments: [{ filename: bookPdf.fileName(lang), content: pdf }],
+      });
+      // An address already given for a payment stays as it is.
+      await pool.query('UPDATE tali_sessions SET email = $2, updated_at = now() WHERE id = $1 AND order_ref IS NULL', [s.id, email]);
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[web/tali/chapter-email] failed:', err.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
+
   // ---- POST /web/tali/chapter {t, chapter, answers?} — chapter 6 with the reader's answers, or a retry ----
   router.post('/tali/chapter', async (req, res) => {
     const b = req.body || {};
@@ -594,4 +706,4 @@ function register(router, { clientIp, overLimit, UUID_RE }) {
   });
 }
 
-module.exports = { register, onBookPaid, _test: { publicState, cleanAnswer, cleanName, cleanGender } };
+module.exports = { register, onBookPaid, _test: { chapterLetter, publicState, cleanAnswer, cleanName, cleanGender } };
