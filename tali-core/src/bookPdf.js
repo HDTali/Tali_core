@@ -37,7 +37,7 @@ const UI = {
     site: 'https://natalypopovych.com/ru#readings', file: 'Moy-put-realizacii.pdf',
   },
   uk: {
-    series: 'THE ART OF BEING YOU', element: 'ELEMENT 01 · FIRE', title: 'Твій шлях реалізації', sub: 'Вогонь. Твоя здатність творити.', brand: 'NEW ERA HUMAN',
+    series: 'THE ART OF BEING YOU', element: 'ELEMENT 01 · FIRE', title: 'Мій шлях реалізації', sub: 'Вогонь. Твоя здатність творити.', brand: 'NEW ERA HUMAN',
     ordinals: ['Розділ перший', 'Розділ другий', 'Розділ третій', 'Розділ четвертий', "Розділ п'ятий", 'Розділ шостий'],
     chapters: ['Моя природна роль', 'Мої природні здібності та суперсили', 'Де я втрачаю свій потенціал', 'Мій спосіб реалізації та заробітку', 'Мої умови для розкриття потенціалу', 'Моя персональна карта реалізації'],
     example: 'Приклад із твого життя', discovery: 'Головне відкриття розділу', discovery6: 'Твої відповіді і твоя карта', questions: 'Запитання для самоспостереження',
@@ -46,7 +46,7 @@ const UI = {
     books: [['crystal-water.png', 'Вода · «Я у стосунках»', 'Як ти поєднуєшся з людьми: близькість, почуття, межі й партнерство, у якому не треба підлаштовуватися.'], ['crystal-earth.png', 'Земля · «Мої тіні та моя сила»', 'Де ти втрачаєш сили і де твоя опора: тіні, страхи і те, як вони перетворюються на силу.'], ['crystal-air.png', 'Повітря · «Я в ресурсі»', "Твоя енергія, тіло і здоров'я: звідки ти береш сили і як їх берегти."]],
     gift: ['Істина · подарунок', 'Зібравши всі елементи, ти отримаєш подарунок: особисту 30-хвилинну зустріч із Наталі.'],
     way2: ['Продовжити шлях із провідником', 'Якщо хочеться глибини вже зараз, Наталі веде особисту роботу. Усі варіанти роботи з нею:'],
-    site: 'https://natalypopovych.com/uk#readings', file: 'Tvij-shlyakh-realizacii.pdf',
+    site: 'https://natalypopovych.com/uk#readings', file: 'Mij-shlyakh-realizacii.pdf',
   },
   en: {
     series: 'THE ART OF BEING YOU', element: 'ELEMENT 01 · FIRE', title: 'My path of realization', sub: 'Fire. Your power to create.', brand: 'NEW ERA HUMAN',

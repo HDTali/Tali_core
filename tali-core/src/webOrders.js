@@ -61,7 +61,7 @@ const NAMES = {
   },
   // Book FIRE on the site (19.12.2026): written by Tali after payment, read on the site.
   bookTopic: {
-    uk: { fire: 'Книга «Твій шлях реалізації»' },
+    uk: { fire: 'Книга «Мій шлях реалізації»' },
     ru: { fire: 'Книга «Мой путь реализации»' },
     en: { fire: 'Book "My path of realization"' },
   },
