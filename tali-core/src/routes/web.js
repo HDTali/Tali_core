@@ -276,7 +276,9 @@ router.post('/chart', async (req, res) => {
 
     let bodygraph = null;
     try {
-      const png = await callBodygraph(row.thd_data, { theme: 'site' });
+      // look: 'aura' is the new drawing (28.12.2026). Pages that don't ask for it get the same picture as before.
+      const look = req.body && req.body.look === 'aura' ? 'aura' : 'site';
+      const png = await callBodygraph(row.thd_data, { theme: look });
       bodygraph = `data:image/png;base64,${png.toString('base64')}`;
     } catch (err) {
       // The chart is still useful without the picture — the site shows a gentle note.
