@@ -29,7 +29,7 @@ const UI = {
     ordinals: ['Глава первая', 'Глава вторая', 'Глава третья', 'Глава четвёртая', 'Глава пятая', 'Глава шестая'],
     chapters: ['Моя природная роль', 'Мои природные способности и суперсилы', 'Где я теряю свой потенциал', 'Мой способ реализации и заработка', 'Мои условия для раскрытия потенциала', 'Моя персональная карта реализации'],
     example: 'Пример из твоей жизни', discovery: 'Главное открытие главы', discovery6: 'Твои ответы и твоя карта', questions: 'Вопросы для самонаблюдения',
-    toc: 'Содержание', for: 'Книга написана для',
+    toc: 'Содержание', tocHere: 'в этом файле', tocLater: 'в полной книге', for: 'Книга написана для',
     way1: 'Продолжить путь исследователя и собрать все элементы своей уникальности',
     books: [['crystal-water.png', 'Вода · «Я в отношениях»', 'Как ты соединяешься с людьми: близость, чувства, границы и партнёрство, в котором тебе не нужно подстраиваться.'], ['crystal-earth.png', 'Земля · «Мои тени и моя сила»', 'Где ты теряешь силы и где твоя опора: тени, страхи и то, как они превращаются в силу.'], ['crystal-air.png', 'Воздух · «Я в ресурсе»', 'Твоя энергия, тело и здоровье: откуда ты берёшь силы и как их беречь.']],
     gift: ['Истина · подарок', 'Собрав все элементы, ты получишь подарок: личную 30-минутную встречу с Натали.'],
@@ -41,7 +41,7 @@ const UI = {
     ordinals: ['Розділ перший', 'Розділ другий', 'Розділ третій', 'Розділ четвертий', "Розділ п'ятий", 'Розділ шостий'],
     chapters: ['Моя природна роль', 'Мої природні здібності та суперсили', 'Де я втрачаю свій потенціал', 'Мій спосіб реалізації та заробітку', 'Мої умови для розкриття потенціалу', 'Моя персональна карта реалізації'],
     example: 'Приклад із твого життя', discovery: 'Головне відкриття розділу', discovery6: 'Твої відповіді і твоя карта', questions: 'Запитання для самоспостереження',
-    toc: 'Зміст', for: 'Книга написана для',
+    toc: 'Зміст', tocHere: 'у цьому файлі', tocLater: 'у повній книзі', for: 'Книга написана для',
     way1: 'Продовжити шлях дослідника і зібрати всі елементи своєї унікальності',
     books: [['crystal-water.png', 'Вода · «Я у стосунках»', 'Як ти поєднуєшся з людьми: близькість, почуття, межі й партнерство, у якому не треба підлаштовуватися.'], ['crystal-earth.png', 'Земля · «Мої тіні та моя сила»', 'Де ти втрачаєш сили і де твоя опора: тіні, страхи і те, як вони перетворюються на силу.'], ['crystal-air.png', 'Повітря · «Я в ресурсі»', "Твоя енергія, тіло і здоров'я: звідки ти береш сили і як їх берегти."]],
     gift: ['Істина · подарунок', 'Зібравши всі елементи, ти отримаєш подарунок: особисту 30-хвилинну зустріч із Наталі.'],
@@ -53,7 +53,7 @@ const UI = {
     ordinals: ['Chapter one', 'Chapter two', 'Chapter three', 'Chapter four', 'Chapter five', 'Chapter six'],
     chapters: ['My natural role', 'My natural gifts and superpowers', 'Where I lose my potential', 'My way of realization and earning', 'My conditions for unfolding my potential', 'My personal map of realization'],
     example: 'An example from your life', discovery: 'The main discovery of the chapter', discovery6: 'Your answers and your chart', questions: 'Questions to notice in yourself',
-    toc: 'Contents', for: 'Written for',
+    toc: 'Contents', tocHere: 'in this file', tocLater: 'in the full book', for: 'Written for',
     way1: "Continue the explorer's path and gather all the elements of your uniqueness",
     books: [['crystal-water.png', 'Water · "Me in relationships"', "How you connect with people: closeness, feelings, boundaries and a partnership where you don't have to adjust."], ['crystal-earth.png', 'Earth · "My shadows and my strength"', 'Where you lose strength and where your support is: shadows, fears and how they turn into strength.'], ['crystal-air.png', 'Air · "Me in my resource"', 'Your energy, body and health: where your strength comes from and how to keep it.']],
     gift: ['Truth · a gift', 'When you gather all the elements, you get a gift: a personal 30-minute meeting with Nataly.'],
@@ -112,6 +112,7 @@ function renderBookPdf({ lang = 'ru', name = '', chapters, bodygraphPng = null, 
     doc.image(img('crystal-fire-lg.png'), cx - 62, cy - 62, { width: 124, height: 124 });
     doc.font('serif').fontSize(44).fillColor('#ffe3c6').text(ui.title, 60, 420, { width: W - 120, align: 'center', lineGap: -4 });
     doc.font('serif-italic').fontSize(16).fillColor(C.coverSub).text(ui.sub, 60, doc.y + 14, { width: W - 120, align: 'center' });
+    doc.font('serif').fontSize(19).fillColor('#ffe3c6').text('by Nataly Popovych', 60, doc.y + 20, { width: W - 120, align: 'center' });
     if (name) doc.font('sans').fontSize(11).fillColor(C.coverText).text(`${ui.for} ${name}`, 60, doc.y + 30, { width: W - 120, align: 'center' });
     doc.font('sans-semi').fontSize(10).fillColor(C.coverText).text(ui.brand, 0, H - 80, { width: W, align: 'center', characterSpacing: 3.4 });
 
@@ -161,11 +162,16 @@ function renderBookPdf({ lang = 'ru', name = '', chapters, bodygraphPng = null, 
     doc.addPage();
     doc.font('serif-bold').fontSize(30).fillColor(C.navy).text(ui.toc, L, 90, { width: CW });
     doc.moveDown(1);
+    // 28.12.2026 (Natalia): all six chapters are listed even when the file has only chapter 1.
+    const whole = [1, 2, 3, 4, 5, 6].every((k) => chapters[k]);
     ui.chapters.forEach((t, i) => {
-      if (!chapters[i + 1]) return;
-      doc.font('serif-bold').fontSize(18).fillColor(C.gold).text(String(i + 1), L, doc.y, { continued: true, width: CW });
-      doc.font('serif').fontSize(18).fillColor(C.navy).text(`   ${t}`);
-      doc.moveDown(0.5);
+      const here = !!chapters[i + 1];
+      const y0 = doc.y;
+      doc.font('serif-bold').fontSize(18).fillColor(C.gold).fillOpacity(here ? 1 : 0.6).text(String(i + 1), L, y0, { width: 26 });
+      doc.font(here && !whole ? 'serif-bold' : 'serif').fontSize(18).fillColor(C.navy).fillOpacity(here ? 1 : 0.6).text(t, L + 26, y0, { width: CW - 26 });
+      if (!whole) doc.font('sans').fontSize(9).fillColor(here ? C.bronze : C.soft).fillOpacity(1).text(here ? ui.tocHere : ui.tocLater, L + 26, doc.y + 1, { width: CW - 26 });
+      doc.fillOpacity(1);
+      doc.y += 14;
     });
 
     // ---- Chapters ----
