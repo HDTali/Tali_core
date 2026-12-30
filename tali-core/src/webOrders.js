@@ -29,13 +29,13 @@ const YOUTUBE_URL = 'https://www.youtube.com/@NewEraHuman';
 const WHATSAPP_URL = process.env.WEB_WHATSAPP_URL || '';
 // Nataly's Google Calendar booking page (one 90-minute schedule for every live session).
 const BOOKING_URL = process.env.WEB_BOOKING_URL || 'https://calendar.app.google/N3zHauoGkG7ZuoSM7';
-const POLICY_VERSION = '2026-12-28';
+const POLICY_VERSION = '2026-12-30';
 
-const TOPICS = ['work', 'energy', 'self', 'relationships', 'couple', 'child', 'family'];
+const TOPICS = ['work', 'energy', 'self', 'year', 'relationships', 'couple', 'child', 'family'];
 const FORMATS = ['pdf', 'audio', 'video'];
 const TOGETHER = ['couple', 'family'];
 const PEOPLE = {
-  work: [1, 1], energy: [1, 1], self: [1, 1], relationships: [1, 1],
+  work: [1, 1], energy: [1, 1], self: [1, 1], year: [1, 1], relationships: [1, 1],
   couple: [2, 2], child: [1, 2], family: [2, 5],
 };
 
@@ -44,6 +44,7 @@ const PRICES = {
   personal: { pdf: { USD: 49, UAH: 2250 }, audio: { USD: 99, UAH: 4500 }, video: { USD: 199, UAH: 9050 } },
   together: { pdf: { USD: 99, UAH: 4500 }, audio: { USD: 199, UAH: 9050 }, video: { USD: 299, UAH: 13600 } },
   child: { pdf: { USD: 49, UAH: 2250 }, audio: { USD: 79, UAH: 3600 }, video: { USD: 149, UAH: 6800 } },
+  year: { video: { USD: 99, UAH: 4500 } }, // the year ahead: one live session, 1 hour (30.12.2026)
 };
 
 function currencyFor(lang) {
@@ -51,16 +52,16 @@ function currencyFor(lang) {
 }
 
 function priceFor(topic, format, currency) {
-  const group = topic === 'child' ? 'child' : TOGETHER.includes(topic) ? 'together' : 'personal';
+  const group = topic === 'child' || topic === 'year' ? topic : TOGETHER.includes(topic) ? 'together' : 'personal';
   return PRICES[group][format][currency];
 }
 
 // ---- Names shown in letters and on LiqPay's page ----
 const NAMES = {
   topic: {
-    uk: { work: 'Робота та гроші', energy: 'Стан та внутрішній ресурс', self: 'Пізнати себе та свій потенціал', relationships: 'Кохання та стосунки', couple: 'Розбір пари', child: 'Зрозуміти свою дитину', family: 'Розбір сім\'ї' },
-    ru: { work: 'Работа и деньги', energy: 'Состояние и ресурс', self: 'Понять себя и свой потенциал', relationships: 'Любовь и отношения', couple: 'Разбор пары', child: 'Понять своего ребёнка', family: 'Разбор семьи' },
-    en: { work: 'Career & Money', energy: 'Energy & Well-Being', self: 'Self-Discovery & Potential', relationships: 'Love & Relationships', couple: 'Couple Reading', child: 'Understanding Your Child', family: 'Family Dynamics' },
+    uk: { work: 'Робота та гроші', energy: 'Стан та внутрішній ресурс', self: 'Пізнати себе та свій потенціал', year: 'Розбір року', relationships: 'Кохання та стосунки', couple: 'Розбір пари', child: 'Зрозуміти свою дитину', family: 'Розбір сім\'ї' },
+    ru: { work: 'Работа и деньги', energy: 'Состояние и ресурс', self: 'Понять себя и свой потенциал', year: 'Разбор года', relationships: 'Любовь и отношения', couple: 'Разбор пары', child: 'Понять своего ребёнка', family: 'Разбор семьи' },
+    en: { work: 'Career & Money', energy: 'Energy & Well-Being', self: 'Self-Discovery & Potential', year: 'Your Year Ahead', relationships: 'Love & Relationships', couple: 'Couple Reading', child: 'Understanding Your Child', family: 'Family Dynamics' },
   },
   // Book FIRE on the site (19.12.2026): written by Tali after payment, read on the site.
   bookTopic: {
@@ -114,6 +115,7 @@ function validateOrder(b, cleanEmail) {
   const lang = ['en', 'uk', 'ru'].includes(b.lang) ? b.lang : null;
   if (!lang) return { error: 'bad_order' };
   if (!TOPICS.includes(b.topic) || !FORMATS.includes(b.format)) return { error: 'bad_order' };
+  if (b.topic === 'year' && b.format !== 'video') return { error: 'bad_order' };
   const name = cleanText(b.name, 80);
   if (name.length < 1) return { error: 'bad_name' };
   const email = cleanEmail(b.email);
@@ -287,7 +289,7 @@ function nextStep(row) {
     ru: [`Выбери удобное время для встречи в Zoom в ${a}моём календаре</a>. В форме укажи номер заказа ${ref}. Ссылка на Zoom придёт в письме с подтверждением.`, 'Выбери удобное время для встречи в Zoom в моём календаре'],
     en: [`Please choose a convenient time for our Zoom session in ${a}my calendar</a>. In the form, enter your order number ${ref}. The Zoom link will come in the confirmation email.`, 'Please choose a convenient time for our Zoom session in my calendar'],
   }[L];
-  const length = row.topic === 'child'
+  const length = row.topic === 'child' || row.topic === 'year'
     ? { uk: 'Зустріч триває 1 годину.', ru: 'Встреча длится 1 час.', en: 'The session lasts 1 hour.' }[L]
     : TOGETHER.includes(row.topic)
       ? { uk: 'Зустріч триває 2 години: після бронювання я сама подовжу запис.', ru: 'Встреча длится 2 часа: после бронирования я сама продлю запись.', en: "The session lasts 2 hours: after you book, I'll extend the time myself." }[L]
